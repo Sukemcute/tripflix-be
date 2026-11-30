@@ -9,6 +9,7 @@ const busy: ConsumerInfo = { name: 'video-worker-1', pending: 1, idleMs: 4 * 60_
 const group = (extra: Partial<GroupInfo>): GroupInfo => ({
   name: 'core-analytics',
   lag: 0,
+  hasUndelivered: false,
   pending: 0,
   lastDeliveredAt: 1_000,
   consumers: [alive],
@@ -41,6 +42,20 @@ describe('classifyGroup (TF122)', () => {
 
   it('lag null (stream đã cắt bớt) chỉ tính pending', () => {
     expect(classifyGroup(group({ lag: null, pending: 2, consumers: [dead] })).status).toBe('stalled');
+  });
+
+  it('core-analytics chết khi đang giữ việc: stalled sau 2 phút, không chờ 15 phút như video-worker', () => {
+    const diedHolding: ConsumerInfo = { name: 'core-api-old', pending: 3, idleMs: 3 * 60_000 };
+    expect(classifyGroup(group({ pending: 3, consumers: [diedHolding] }))).toEqual({
+      status: 'stalled',
+      activeConsumers: 0,
+    });
+    expect(classifyGroup(group({ name: 'video-worker', pending: 3, consumers: [diedHolding] })).status).toBe('ok');
+  });
+
+  it('lag null, pending 0 nhưng stream còn sự kiện chưa giao, consumer chết: stalled chứ không phải idle', () => {
+    expect(classifyGroup(group({ lag: null, hasUndelivered: true, consumers: [dead] })).status).toBe('stalled');
+    expect(classifyGroup(group({ lag: null, hasUndelivered: false, consumers: [dead] })).status).toBe('idle');
   });
 });
 
