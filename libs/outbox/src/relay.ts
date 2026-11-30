@@ -1,5 +1,6 @@
+import { SpanKind, SpanStatusCode, context, trace } from '@opentelemetry/api';
 import type { EventEnvelope } from '@tripflix/contracts';
-import type { EventBus, StreamName } from '@tripflix/event-bus';
+import { contextFromTraceparent, currentTraceparent, type EventBus, type StreamName } from '@tripflix/event-bus';
 import type { OutboxStore } from './store.js';
 
 export interface OutboxRelayOptions {
@@ -46,7 +47,7 @@ export class OutboxRelay {
     for (const { envelope } of claimed) {
       try {
         const targetStream = typeof stream === 'function' ? stream(envelope) : stream;
-        await bus.publish(targetStream, envelope);
+        await publishTraced(bus, targetStream, envelope);
       } catch (err) {
         onError?.(err, envelope);
         await store.markFailed(envelope.eventId, err instanceof Error ? err.message : String(err));
@@ -86,5 +87,41 @@ export class OutboxRelay {
           if (this.isRunning) this.scheduleNextRound(this.options.intervalMs ?? 500);
         });
     }, delayMs);
+  }
+}
+
+/**
+ * Sự kiện mang traceparent thì mở span từ lúc ghi outbox tới lúc XADD xong (TF99): trên trace thấy rõ thời gian
+ * chờ relay quét. Sự kiện gửi đi mang traceparent của span này, nên consumer là con của nó. Không có thì gửi như cũ.
+ */
+async function publishTraced(bus: EventBus, stream: StreamName, envelope: EventEnvelope): Promise<void> {
+  const parent = contextFromTraceparent(envelope.traceparent);
+  if (!parent) {
+    await bus.publish(stream, envelope);
+    return;
+  }
+  const occurredAt = new Date(envelope.occurredAt);
+  const span = trace.getTracer('@tripflix/outbox').startSpan(
+    `outbox publish ${envelope.type}`,
+    {
+      kind: SpanKind.PRODUCER,
+      startTime: occurredAt,
+      attributes: {
+        'messaging.system': 'redis',
+        'messaging.destination.name': stream,
+        'messaging.message.id': envelope.eventId,
+        'tripflix.outbox.wait_ms': Math.max(0, Date.now() - occurredAt.getTime()),
+      },
+    },
+    parent,
+  );
+  try {
+    const traceparent = currentTraceparent(trace.setSpan(context.active(), span)) ?? envelope.traceparent;
+    await bus.publish(stream, { ...envelope, traceparent });
+  } catch (err) {
+    span.setStatus({ code: SpanStatusCode.ERROR });
+    throw err;
+  } finally {
+    span.end();
   }
 }

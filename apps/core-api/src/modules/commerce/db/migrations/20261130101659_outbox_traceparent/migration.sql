@@ -1,0 +1,1 @@
+ALTER TABLE "commerce"."outbox_events" ADD COLUMN "traceparent" text;

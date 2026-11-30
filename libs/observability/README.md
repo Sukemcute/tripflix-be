@@ -34,5 +34,18 @@ docker rm -f tripflix-jaeger   # xong thì xoá
 ### Bật trên server
 Đặt thêm sampling, **không trace 100%**: `OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1` (10%). Endpoint là collector OTLP (HTTP) của môi trường đó.
 
-### Chưa làm (bước 2)
-Truyền trace qua outbox sang notification-service: thêm `traceparent` (tuỳ chọn) vào envelope, writer ghi context hiện tại, consumer mở span con.
+### Trace qua outbox (bước 2)
+Một thao tác đi qua outbox giờ nằm trong **một trace**, ví dụ gửi bình luận:
+
+```
+POST /api/posts/:id/comments            (core-api, span HTTP)
+ ├─ INSERT comments, INSERT outbox_events
+ └─ outbox publish content.comment.created   (từ lúc ghi outbox tới lúc XADD: thấy thời gian chờ relay quét)
+     └─ consume content.comment.created      (notification-service: SQL, Redis, phát realtime bên trong)
+```
+
+- `OutboxWriter` tự ghi `traceparent` (W3C Trace Context) của span đang chạy vào sự kiện và cột `outbox_events.traceparent`.
+- `OutboxRelay` mở span `outbox publish <type>` bắt đầu từ `occurredAt`, thuộc tính `tripflix.outbox.wait_ms` là thời gian chờ quét.
+- `RedisStreamsConsumer` thấy sự kiện có `traceparent` thì chạy handler trong span `consume <type>`: mọi consumer dùng lib này tự nối trace, không sửa code service.
+- Sự kiện ghi ngoài request (job nền) không có `traceparent`: relay, consumer chạy như cũ, không sinh trace rác. Tắt tracing thì cột để trống.
+- Lấy mẫu theo cha (`parentbased_traceidratio`): request không được lấy mẫu thì cả chuỗi phía sau cũng không ghi.

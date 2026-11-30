@@ -20,6 +20,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@opentelemetry/api": "catalog:",
     "@tripflix/contracts": "workspace:*",
     "@tripflix/db": "workspace:*",
     "@tripflix/event-bus": "workspace:*",
