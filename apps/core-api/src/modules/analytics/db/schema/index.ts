@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /** Mọi bảng của module analytics khai báo trong schema này. */
 export const analyticsSchema = pgSchema('analytics');
@@ -57,5 +57,34 @@ export const userActivityEvents = analyticsSchema.table(
   (t) => [
     index('idx_user_activity_events_user_occurred').on(t.userId, t.occurredAt),
     index('idx_user_activity_events_occurred').on(t.occurredAt),
+  ],
+);
+
+/**
+ * Phễu Reels → bấm Đặt → đơn đã trả (TF122). Mỗi dòng một bước (view, click, order, cancel), gom từ content.post.viewed,
+ * content.post.booking_clicked, commerce.order.paid và commerce.order.cancelled. Khoá chính là eventId nên giao lại không
+ * đếm trùng. Có cả khách chưa đăng nhập (actor_key a:<anonId>), nên tách khỏi user_activity_events (user_id bắt buộc).
+ * Chỉ giữ user_id, không giữ thông tin liên hệ của đơn. Giữ 90 ngày.
+ */
+export const bookingFunnelEvents = analyticsSchema.table(
+  'booking_funnel_events',
+  {
+    id: uuid('id').primaryKey(),
+    stage: text('stage').notNull(),
+    occurredAt: at('occurred_at').notNull(),
+    // text, không phải uuid: sourcePostId của đơn là chuỗi tự do.
+    postId: text('post_id'),
+    actorKey: text('actor_key'),
+    userId: uuid('user_id'),
+    hotelId: text('hotel_id'),
+    orderId: uuid('order_id'),
+    amount: bigint('amount', { mode: 'number' }),
+    surface: text('surface'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_booking_funnel_events_occurred').on(t.occurredAt),
+    index('idx_booking_funnel_events_post_occurred').on(t.postId, t.occurredAt),
+    index('idx_booking_funnel_events_order').on(t.orderId),
   ],
 );

@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ObservabilityService } from './observability.service.js';
+import { PipelineHealthService } from './pipeline-health.service.js';
 import { ObservabilityController } from '../api/observability.controller.js';
 import { TelemetryEnvSchema } from '../infra/telemetry-store.js';
 import { TraceQuerySchema } from '../api/dto.js';
@@ -261,8 +262,9 @@ it('trace detail returns only allowlisted fields, not arbitrary attributes or ex
 });
 
 it('validates filters before making upstream requests, and restricts all endpoints to superadmin', () => {
-  const controller = new ObservabilityController(new ObservabilityService(env));
+  const controller = new ObservabilityController(new ObservabilityService(env), new PipelineHealthService({} as never, env));
   expect(() => controller.getOverview({ range: '90d' })).toThrow(BadRequestException);
+  expect(() => controller.getPipeline({ range: '90d' })).toThrow(BadRequestException);
   expect(() => controller.getOverview({ service: 'x"} or up{' })).toThrow(BadRequestException);
   expect(() => controller.listTraces({ minDurationMs: '-1' })).toThrow(BadRequestException);
   expect(() => controller.getTrace('../metrics')).toThrow(BadRequestException);

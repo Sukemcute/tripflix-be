@@ -1,4 +1,5 @@
 import type { EventEnvelope } from '@tripflix/contracts';
+import { ZodError } from 'zod';
 import { AiUsageQuerySchema } from './api/ai-usage.controller.js';
 import { AiUsageUseCases, type AiUsageStore } from './application/ai-usage.use-cases.js';
 import { AiUsageConsumer } from './consumers/ai-usage.consumer.js';
@@ -118,6 +119,7 @@ describe('AiUsageConsumer.handle', () => {
       {} as never,
       new AiUsageUseCases(store),
       { record: async () => false } as never,
+      { record: async () => false } as never,
     );
 
   it('payload sai hợp đồng thì bỏ qua (không ném, không thử lại)', async () => {
@@ -132,6 +134,30 @@ describe('AiUsageConsumer.handle', () => {
       throw new Error('connection refused');
     };
     await expect(consumerWith(store).handle(chatEvent())).rejects.toThrow('connection refused');
+  });
+
+  it('một phần gặp sự kiện sai hợp đồng thì phần ghi phễu vẫn chạy (TF122)', async () => {
+    const funnelCalls: string[] = [];
+    const consumer = new AiUsageConsumer(
+      { APP_ROLE: 'api' } as never,
+      {} as never,
+      new AiUsageUseCases(new MemoryStore()),
+      { record: async () => Promise.reject(new ZodError([])) } as never,
+      { record: async (event: EventEnvelope) => (funnelCalls.push(event.eventId), true) } as never,
+    );
+    await expect(consumer.handle(chatEvent())).resolves.toBeUndefined();
+    expect(funnelCalls).toEqual(['0b9c3f0e-8a63-4d0f-9d58-3c1f2b7a1e01']);
+  });
+
+  it('phần ghi phễu lỗi database thì ném để Redis giao lại (TF122)', async () => {
+    const consumer = new AiUsageConsumer(
+      { APP_ROLE: 'api' } as never,
+      {} as never,
+      new AiUsageUseCases(new MemoryStore()),
+      { record: async () => false } as never,
+      { record: async () => Promise.reject(new Error('pool timeout')) } as never,
+    );
+    await expect(consumer.handle(chatEvent())).rejects.toThrow('pool timeout');
   });
 });
 

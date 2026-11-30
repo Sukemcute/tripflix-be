@@ -41,12 +41,38 @@ Tất cả endpoint dưới đây yêu cầu Bearer token superadmin và trả `
 | `GET /api/analytics/observability`                 | `range=15m\|1h\|6h\|24h`, `service`                            | KPI, biểu đồ, heartbeat service, top 20 route       |
 | `GET /api/analytics/observability/traces`          | như trên, `errorsOnly=true\|false`, `minDurationMs=0..3600000` | Tối đa 50 trace khớp điều kiện                      |
 | `GET /api/analytics/observability/traces/:traceId` | Trace ID hex 32 ký tự                                          | Các span đã lọc thuộc tính, timeline và HTTP status |
+| `GET /api/analytics/observability/pipeline`        | `range=15m\|1h\|6h\|24h`                                       | Sức khoẻ dây chuyền sự kiện (TF122), xem mục dưới   |
 
 - Số request dùng PromQL `increase`: là ước tính từ counter và có thể có phần thập phân. Tổng request và tỷ lệ 5xx theo khoảng đã chọn; tốc độ, p50/p95 và biểu đồ dùng cửa sổ trượt 5 phút. Percentile chung được tính từ bucket gộp, không lấy trung bình percentile từng service.
 - Collector export/batch và Prometheus scrape mỗi khoảng 15 giây; thường cần 30–60 giây cùng ít nhất hai mẫu để có rate/percentile. Thiếu mẫu trả `null`, không thay bằng 0. Khoảng thiếu mẫu ngắt đường biểu đồ.
 - API cache tổng quan trong 15 giây, gộp các lần gọi đồng thời; admin tự cập nhật mỗi 30 giây, dừng polling nền. Cache có giới hạn 64 khóa. Timeout upstream 8 giây và giới hạn response 4 MiB.
 - Trạng thái nguồn: `ready` (truy vấn thành công, có thể chưa có mẫu), `not_configured`, `unavailable`. Lỗi upstream không trả URL/khoá hay nội dung lỗi nội bộ. Heartbeat chỉ cho biết tiến trình đang gửi telemetry, không thay thế health check database/Redis.
 - Tempo có thể lược số 0 đầu Trace ID trong kết quả search; API thêm lại đủ 32 ký tự. Span ID dạng base64 được đổi về hex để đối chiếu log.
+
+## Dây chuyền sự kiện (TF122)
+
+Số HTTP không nói được consumer có đang làm việc không: consumer `core-analytics` chết thì mọi API vẫn trả 200, còn báo cáo âm thầm thiếu số. Phần này đo thẳng dây chuyền Redis Streams.
+
+- `libs/event-bus` (`RedisStreamsConsumer`) đếm mọi consumer, theo group và stream: `tripflix_events_processed_total{tripflix_outcome="ok|retry|dead_letter"}` và histogram `tripflix_events_handle_duration_seconds`.
+- core-api phát gauge đọc từ Redis mỗi 15 giây: `tripflix_events_lag` (chưa đọc), `tripflix_events_pending` (đọc chưa xong), `tripflix_events_consumers_active`, `tripflix_events_dead_letter_length`. Nhiều replica cùng phát, nên truy vấn dùng `max`.
+- API `/pipeline` đọc thẳng Redis (`XINFO GROUPS`, `XINFO CONSUMERS`, cache 10 giây), nên vẫn đúng khi Prometheus tắt. Mỗi group có trạng thái:
+  - `ok`;
+  - `lagging`: tồn từ 100 sự kiện;
+  - `stalled`: còn việc mà không consumer nào hoạt động;
+  - `idle`: không consumer, không việc.
+- Consumer được coi là hoạt động khi đã gọi Redis trong 60 giây qua, hoặc đang giữ việc chưa quá 15 phút (video-worker chuyển mã lâu). Replica đã tắt vẫn còn tên trong `XINFO CONSUMERS` nhưng không được tính.
+- Dead-letter: tổng số, đếm theo group trong 500 bản ghi mới nhất, 10 bản ghi gần nhất (chỉ loại sự kiện và lý do, không trả payload).
+
+PromQL gợi ý để đặt cảnh báo:
+
+```promql
+# Group còn việc mà không consumer nào chạy
+max by (tripflix_consumer_group, tripflix_stream)(tripflix_events_lag) > 0
+  and on (tripflix_consumer_group, tripflix_stream)
+  max by (tripflix_consumer_group, tripflix_stream)(tripflix_events_consumers_active) == 0
+# Có sự kiện mới vào dead-letter trong 15 phút
+increase(tripflix_events_processed_total{tripflix_outcome="dead_letter"}[15m]) > 0
+```
 
 ## Lưu trữ và giới hạn
 

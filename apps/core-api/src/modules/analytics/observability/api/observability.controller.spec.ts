@@ -10,6 +10,34 @@ import { USER_ACTIVITY_STORE } from '../../user-activity/application/user-activi
 import { UserActivityRetentionJob } from '../../user-activity/jobs/user-activity-retention.job.js';
 import { AiUsageConsumer } from '../../ai-usage/consumers/ai-usage.consumer.js';
 import { TELEMETRY_ENV } from '../application/observability.service.js';
+import { BOOKING_FUNNEL_STORE } from '../../booking-funnel/application/booking-funnel.use-cases.js';
+import { PipelineHealthService } from '../application/pipeline-health.service.js';
+
+/** Redis giả: chỉ stream:core.content có group core-analytics, không consumer nào, 3 sự kiện chưa đọc. */
+const fakeRedis = {
+  xinfo: async (kind: string, stream: string) => {
+    if (kind === 'CONSUMERS') return [];
+    if (stream !== 'stream:core.content') throw new Error('ERR no such key');
+    return [
+      [
+        'name',
+        'core-analytics',
+        'consumers',
+        0,
+        'pending',
+        0,
+        'last-delivered-id',
+        '0-0',
+        'entries-read',
+        null,
+        'lag',
+        3,
+      ],
+    ];
+  },
+  xlen: async (stream: string) => (stream === 'stream:core.content' ? 3 : 0),
+  xrevrange: async () => [],
+};
 
 describe('observability HTTP authorization', () => {
   let app: INestApplication;
@@ -43,6 +71,10 @@ describe('observability HTTP authorization', () => {
       .useValue({})
       .overrideProvider(AI_INSIGHTS_STORE)
       .useValue({})
+      .overrideProvider(BOOKING_FUNNEL_STORE)
+      .useValue({})
+      .overrideProvider(PipelineHealthService)
+      .useValue(new PipelineHealthService(fakeRedis as never, {}))
       .overrideProvider(UserActivityRetentionJob)
       .useValue({})
       .compile();
@@ -57,6 +89,7 @@ describe('observability HTTP authorization', () => {
   for (const path of [
     '/observability',
     '/observability/traces',
+    '/observability/pipeline',
     `/observability/traces/${'a'.repeat(32)}`,
     '/ai-usage',
   ]) {
@@ -83,6 +116,37 @@ describe('observability HTTP authorization', () => {
       .expect(400);
     await client
       .get('/api/analytics/observability/traces/bad-id')
+      .set('Authorization', 'Bearer superadmin')
+      .expect(400);
+  });
+  it('báo group không có consumer mà còn việc là stalled, kể cả khi chưa cấu hình Prometheus (TF122)', async () => {
+    const client = request(app.getHttpServer());
+    const report = await client
+      .get('/api/analytics/observability/pipeline')
+      .set('Authorization', 'Bearer superadmin')
+      .expect(200);
+    expect(report.headers['cache-control']).toBe('no-store');
+    expect(report.body).toMatchObject({
+      status: 'stalled',
+      range: '1h',
+      metricsSource: 'not_configured',
+      throughput: [],
+      deadLetter: { length: 0, byGroup: {}, recent: [] },
+    });
+    expect(report.body.groups).toEqual([
+      {
+        stream: 'stream:core.content',
+        group: 'core-analytics',
+        status: 'stalled',
+        lag: 3,
+        pending: 0,
+        activeConsumers: 0,
+        totalConsumers: 0,
+        lastDeliveredAgoMs: null,
+      },
+    ]);
+    await client
+      .get('/api/analytics/observability/pipeline?range=7d')
       .set('Authorization', 'Bearer superadmin')
       .expect(400);
   });
