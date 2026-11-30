@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import type { INestApplication } from '@nestjs/common';
+import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AuthModule, InvalidAccessTokenError, MemorySidBlocklist } from '@tripflix/auth';
 import { createNoOpTransactionalPlugins } from '@tripflix/db';
@@ -9,6 +9,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyGlobalPrefix, buildOpenApiDocument } from '../../../../platform/http.js';
 import type { CommentRecord, NewCommentRecord, PostRecord } from '../../db/schema/index.js';
+import { RulesContentGate } from '../../moderation/application/content-gate.js';
+import type { CommentAbuse } from '../../../access/index.js';
+import type { ContentGatePort } from '../application/ports/content-gate.port.js';
 import {
   AddCommentUseCase,
   DeleteCommentUseCase,
@@ -37,7 +40,8 @@ describe('TF25 E2E: tag qua HTTP, use case và repository bộ nhớ (không DB)
   const outbox = { add: vi.fn(async () => randomUUID()) };
   const directory = { getDisplayNames: vi.fn(async (_ids: string[]) => new Map<string, string>()) };
   const counterDeltas = { addCommentDelta: vi.fn(async () => {}) };
-  const gate = { precheck: vi.fn(() => ({ shouldHold: false })) };
+  const gate = { precheck: vi.fn<ContentGatePort['precheck']>(() => ({ shouldHold: false })) };
+  const abuse = { check: vi.fn<CommentAbuse['check']>() };
   let busy = false;
   const postRepository = {
     findById: async () => ({ ...post }),
@@ -121,11 +125,11 @@ describe('TF25 E2E: tag qua HTTP, use case và repository bộ nhớ (không DB)
       providers: [
         {
           provide: AddCommentUseCase,
-          useValue: new AddCommentUseCase(posts, comments, outbox, directory, gate, counterDeltas as never),
+          useValue: new AddCommentUseCase(posts, comments, outbox, directory, gate, counterDeltas as never, abuse),
         },
         {
           provide: EditCommentUseCase,
-          useValue: new EditCommentUseCase(comments, outbox, posts, gate, directory),
+          useValue: new EditCommentUseCase(comments, outbox, posts, gate, directory, abuse),
         },
         {
           provide: ListCommentsUseCase,
@@ -216,6 +220,28 @@ describe('TF25 E2E: tag qua HTTP, use case và repository bộ nhớ (không DB)
     delete records.get(created.body.id)!.mentions;
     const list = await http().get(`/api/v1/posts/${POST}/comments`).expect(200);
     expect(list.body.items[0].mentions).toEqual([]);
+  });
+
+  it('ghi nhận từ tục khi tạo hoặc sửa, chặn nội dung của lượt kích hoạt khoá', async () => {
+    const rulesGate = new RulesContentGate();
+    gate.precheck.mockImplementation((body) => rulesGate.precheck(body));
+    const locked = new ForbiddenException({ code: 'account_locked' });
+    abuse.check.mockRejectedValueOnce(locked);
+    await create({ body: 'thằng chó' }).expect(403, { code: 'account_locked' });
+    expect(abuse.check).toHaveBeenCalledWith(AUTHOR, { postId: POST, hasProfanity: true });
+    expect(commentRepository.create).not.toHaveBeenCalled();
+    expect(outbox.add).not.toHaveBeenCalled();
+
+    const created = await create({ body: 'tháng cho chắc' }).expect(201);
+    expect(abuse.check).toHaveBeenLastCalledWith(AUTHOR, { postId: POST, hasProfanity: false });
+    abuse.check.mockRejectedValueOnce(locked);
+    await edit(created.body.id, { body: 'thằng chó' }).expect(403, { code: 'account_locked' });
+    expect(abuse.check).toHaveBeenLastCalledWith(AUTHOR, {
+      postId: POST,
+      commentId: created.body.id,
+      hasProfanity: true,
+    });
+    expect(commentRepository.update).not.toHaveBeenCalled();
   });
 
   it.each([

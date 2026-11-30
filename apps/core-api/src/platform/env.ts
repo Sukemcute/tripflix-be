@@ -86,6 +86,9 @@ export const coreEnvSchema = baseEnvSchema
     MODERATION_SERVICE_CLIENT_SECRET: OptionalStringSchema,
     MODERATION_AI_THRESHOLD: z.coerce.number().min(0).max(1).default(0.8),
     MODERATION_REPORT_THRESHOLD: z.coerce.number().int().min(1).default(3),
+    MODERATION_COMMENT_RATE_LIMIT_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+    // Compatibility for deployments that configured the previous automatic lock.
+    MODERATION_AUTO_LOCK_COMMENTS: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
     MODERATION_ALLOWED_DOMAINS: z.string().default('tripflix.vn,maps.google.com,maps.app.goo.gl'),
     DATABASE_URL_ACCESS: z.string(),
     DATABASE_URL_CONTENT: z.string(),

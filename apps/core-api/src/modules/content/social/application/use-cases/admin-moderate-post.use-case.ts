@@ -1,5 +1,7 @@
 import { PostShareLinks } from '../post-share-links.js';
 import { Transactional } from '@tripflix/db';
+import { CONTENT_ACCOUNT_MODERATION_DECIDED } from '@tripflix/contracts';
+import { accountModerationOutcome } from '../../../moderation/domain/account-moderation-outcome.js';
 import {
   contentVersion,
   postEvidence,
@@ -19,6 +21,7 @@ export interface AdminModeratePostCommand {
   reasonDetail?: string;
   reportIds?: string[];
   actorType?: 'staff' | 'system';
+  actorIsSuperAdmin?: boolean;
   caseId?: string;
 }
 
@@ -143,6 +146,22 @@ export class AdminModeratePostUseCase {
       });
     }
 
+    const outcome = accountModerationOutcome(command);
+    if (outcome && (outcome !== 'restored' || ['hidden', 'removed'].includes(previousStatus))) {
+      await this.outbox.add({
+        type: CONTENT_ACCOUNT_MODERATION_DECIDED,
+        userId: record.authorId,
+        payload: {
+          decisionId: actionRecord.id,
+          targetType: 'post',
+          targetId: record.id,
+          authorId: record.authorId,
+          reasonCode: command.reasonCode,
+          outcome,
+          contentAt: (record.publishedAt ?? record.createdAt).toISOString(),
+        },
+      });
+    }
     return {
       actionId: actionRecord.id,
       postId: command.postId,

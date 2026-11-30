@@ -6,7 +6,8 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import type { EventEnvelope } from '@tripflix/contracts';
+import { CONTENT_ACCOUNT_MODERATION_DECIDED, ContentAccountModerationDecidedV1Schema, type EventEnvelope } from '@tripflix/contracts';
+import { AccountModeration } from '../../../access/index.js';
 import { RedisStreamsConsumer, STREAMS } from '@tripflix/event-bus';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -30,6 +31,7 @@ export class ScreeningConsumer implements OnApplicationBootstrap, OnApplicationS
     @Inject(ScreenContentUseCase) private readonly screen: ScreenContentUseCase,
     @Inject(ClaimDeferredScansUseCase) private readonly claim: ClaimDeferredScansUseCase,
     @Inject(PostPartsScreeningUseCase) private readonly parts?: PostPartsScreeningUseCase,
+    @Inject(AccountModeration) private readonly accounts?: AccountModeration,
   ) {}
   onApplicationBootstrap(): void {
     if (!['worker', 'all'].includes(this.env.APP_ROLE)) return;
@@ -78,6 +80,10 @@ export class ScreeningConsumer implements OnApplicationBootstrap, OnApplicationS
   }
   async route(event: EventEnvelope): Promise<void> {
     if (event.version !== 1) return;
+    if (event.type === CONTENT_ACCOUNT_MODERATION_DECIDED) {
+      await this.accounts?.recordDecision(ContentAccountModerationDecidedV1Schema.parse(event.payload), event.occurredAt);
+      return;
+    }
     if (['content.image.ready', 'content.media.ready', 'content.media.frames.changed'].includes(event.type)) {
       await this.parts?.mediaReady(z.object({ assetId: z.uuid() }).parse(event.payload).assetId);
       return;

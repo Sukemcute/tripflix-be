@@ -88,6 +88,7 @@ export class AdminPostsController {
     return this.adminModeratePostUseCase.execute({
       postId,
       moderatorId: user.userId,
+      actorIsSuperAdmin: user.role === 'superadmin',
       action: dto.action,
       reasonCode: dto.reason_code,
       reasonDetail: dto.reason_detail,

@@ -1,15 +1,17 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import type { AuthUser, SidBlocklist } from '@tripflix/auth';
-import type {
-  AccessUserLockedV1,
-  AccessUserRoleChangedV1,
-  AccessUserUnlockedV1,
-  Role,
+import {
+  type AccessUserLockedV1,
+  type AccessUserRoleChangedV1,
+  type AccessUserUnlockedV1,
+  type Role,
 } from '@tripflix/contracts';
 import { Transactional } from '@tripflix/db';
 import {
   ACCESS_SID_BLOCKLIST,
   ACCESS_STORE,
+  ACTION_RATE_LIMITER,
+  type ActionRateLimiter,
   type AccessStore,
   type RequestMeta,
   type UserRecord,
@@ -23,6 +25,14 @@ import { STAFF_DENIAL_MESSAGES, checkStaffAction, maskEmail, type StaffAction } 
 
 export const USER_NOT_FOUND_MESSAGE = 'Không tìm thấy người dùng';
 export const ADMIN_PAGE_SIZE = 20;
+const SYSTEM_ACTOR_ID = '00000000-0000-0000-0000-000000000000';
+
+export function commentAbuseKeys(userId: string) {
+  return {
+    flood: `comment-flood:${userId}`,
+    profanity: `comment-profanity:${userId}`,
+  };
+}
 
 /** Người dùng hiện ở trang quản trị; moderator chỉ thấy email đã che. */
 export interface AdminUserView extends PublicUser {
@@ -42,10 +52,13 @@ export interface AdminUserPage {
  */
 @Injectable()
 export class StaffUseCases {
+  private readonly logger = new Logger(StaffUseCases.name);
+
   constructor(
     @Inject(ACCESS_STORE) private readonly store: AccessStore,
     @Inject(ACCESS_SID_BLOCKLIST) private readonly blocklist: SidBlocklist,
     @Inject(PasswordResetUseCases) private readonly resets: PasswordResetUseCases,
+    @Inject(ACTION_RATE_LIMITER) private readonly actionLimiter: ActionRateLimiter,
   ) {}
 
   @Transactional('access')
@@ -165,15 +178,25 @@ export class StaffUseCases {
     meta: RequestMeta,
   ): Promise<{ user: UserRecord; revokedSids: string[] }> {
     const target = await this.loadAllowedTarget(actor, userId, 'lock');
+    return this.lockAccount(target, actor.userId, meta);
+  }
+
+  /** Caller holds the account row lock inside its access transaction. */
+  async lockAccount(
+    target: UserRecord,
+    actorUserId: string | null,
+    meta: Partial<RequestMeta>,
+    evidence?: { decisionId: string; reasonCode: string },
+  ): Promise<{ user: UserRecord; revokedSids: string[] }> {
     const user = (await this.store.users.updateStatus(target.id, 'locked'))!;
     const revokedSids = await this.store.sessions.deleteByUser(target.id);
     await this.store.audit.record({
       action: 'user.locked',
-      actorUserId: actor.userId,
+      actorUserId,
       ...meta,
-      meta: { targetUserId: target.id, revokedSessions: revokedSids.length },
+      meta: { targetUserId: target.id, revokedSessions: revokedSids.length, ...evidence },
     });
-    const payload: AccessUserLockedV1 = { userId: target.id, lockedBy: actor.userId };
+    const payload: AccessUserLockedV1 = { userId: target.id, lockedBy: actorUserId ?? SYSTEM_ACTOR_ID };
     await this.store.outbox.add({ type: 'access.user.locked', userId: target.id, payload });
     return { user, revokedSids };
   }
@@ -181,6 +204,13 @@ export class StaffUseCases {
   @Transactional('access')
   private async applyUnlock(actor: AuthUser, userId: string, meta: RequestMeta): Promise<UserRecord> {
     const target = await this.loadAllowedTarget(actor, userId, 'unlock');
+    if (target.role === 'member') {
+      try {
+        await this.actionLimiter.clear(Object.values(commentAbuseKeys(target.id)));
+      } catch (error) {
+        this.logger.warn({ err: error }, 'Không đặt lại được bộ đếm bình luận khi mở khoá');
+      }
+    }
     const user = (await this.store.users.updateStatus(target.id, 'active'))!;
     await this.store.audit.record({ action: 'user.unlocked', actorUserId: actor.userId, ...meta, meta: { targetUserId: target.id } });
     const payload: AccessUserUnlockedV1 = { userId: target.id, unlockedBy: actor.userId };
@@ -189,14 +219,14 @@ export class StaffUseCases {
   }
 
   private async loadAllowedTarget(actor: AuthUser, userId: string, action: StaffAction): Promise<UserRecord> {
-    const target = await this.store.users.findById(userId);
+    const target = await this.store.users.lockById(userId);
     if (!target) throw new AccessError('not_found', USER_NOT_FOUND_MESSAGE);
     const denial = checkStaffAction(action, { userId: actor.userId, role: actor.role }, target);
     if (denial) throw new AccessError('staff_rule', STAFF_DENIAL_MESSAGES[denial]);
     return target;
   }
 
-  private async blockSessions(sids: string[]): Promise<void> {
+  async blockSessions(sids: string[]): Promise<void> {
     await Promise.all(sids.map((sid) => this.blocklist.block(sid, ACCESS_TOKEN_TTL_SECONDS)));
   }
 }

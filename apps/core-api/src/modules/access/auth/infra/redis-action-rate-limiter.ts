@@ -5,6 +5,10 @@ import type { ActionRateLimiter, RateLimitStatus } from '../application/ports.js
 export class RedisActionRateLimiter implements ActionRateLimiter {
   constructor(private readonly redis: Redis) {}
 
+  async clear(keys: string[]): Promise<void> {
+    await this.redis.del(...keys.map((key) => `auth:action:${key}`));
+  }
+
   async consume(key: string, limit: number, windowSeconds: number): Promise<RateLimitStatus> {
     const redisKey = `auth:action:${key}`;
     const results = await this.redis.multi().incr(redisKey).expire(redisKey, windowSeconds, 'NX').ttl(redisKey).exec();
