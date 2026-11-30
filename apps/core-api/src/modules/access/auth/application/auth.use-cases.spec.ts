@@ -9,7 +9,7 @@ import { MemoryAccessStore } from '../infra/memory/memory-access.store.js';
 import { MemoryLoginRateLimiter } from '../infra/memory/memory-login-rate-limiter.js';
 import { MemoryActionRateLimiter } from '../infra/memory/memory-action-rate-limiter.js';
 import type { CoreEnv } from '../../../../platform/env.js';
-import { AuthUseCases } from './auth.use-cases.js';
+import { AuthUseCases, MAX_ACTIVE_LOGINS, MAX_WAITING_LOGINS } from './auth.use-cases.js';
 import type { PasswordHasher, TokenIssuer } from './ports.js';
 import { hashRefreshToken } from './refresh-token.js';
 
@@ -181,6 +181,40 @@ describe('AuthUseCases.login', () => {
     await expect(
       auth.login({ email: 'an@example.com', password: 'mat-khau-1', loginChallengeId, code }, meta),
     ).rejects.toMatchObject({ code: 'invalid_registration_code' });
+  });
+});
+
+describe('AuthUseCases: hàng chờ đăng nhập đứng trước bước đọc DB', () => {
+  it('quá hàng thì báo bận ngay, không đọc DB; người trong hàng vẫn đăng nhập được', async () => {
+    let releaseHashes!: () => void;
+    const hashesReleased = new Promise<void>((resolve) => (releaseHashes = resolve));
+    const slowHasher: PasswordHasher = { ...hasher, verify: async (h, p) => hashesReleased.then(() => h === `hashed:${p}`) };
+    const store = new MemoryAccessStore();
+    await store.users.insert({ email: 'an@example.com', passwordHash: await hasher.hash('mat-khau-1'), displayName: 'An', role: 'member' });
+    const findByEmail = vi.spyOn(store.users, 'findByEmail');
+    const auth = new AuthUseCases(
+      store,
+      slowHasher,
+      issuer,
+      new MemoryLoginRateLimiter(() => Date.now()),
+      new MemorySidBlocklist(() => Date.now()),
+      () => new Date(),
+      { verify: async () => Promise.reject(new Error('không dùng trong test này')) },
+      new MemoryActionRateLimiter(),
+      {} as CoreEnv,
+    );
+    const login = () => auth.login({ email: 'an@example.com', password: 'mat-khau-1' }, meta);
+
+    const admitted = Array.from({ length: MAX_ACTIVE_LOGINS + MAX_WAITING_LOGINS }, login);
+    await vi.waitFor(() => expect(findByEmail).toHaveBeenCalledTimes(MAX_ACTIVE_LOGINS));
+
+    await expect(login()).rejects.toMatchObject({ code: 'server_busy' });
+    expect(findByEmail).toHaveBeenCalledTimes(MAX_ACTIVE_LOGINS);
+
+    releaseHashes();
+    const tokens = await Promise.all(admitted);
+    expect(tokens).toHaveLength(MAX_ACTIVE_LOGINS + MAX_WAITING_LOGINS);
+    expect(findByEmail).toHaveBeenCalledTimes(MAX_ACTIVE_LOGINS + MAX_WAITING_LOGINS);
   });
 });
 
