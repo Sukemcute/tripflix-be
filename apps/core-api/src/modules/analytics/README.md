@@ -9,7 +9,7 @@
 - ingest: nghe mọi stream bằng group core-analytics, ghi lô vào events
 - marts: job 5 phút làm mới bảng mart_*
 - api: /api/analytics/* cho superadmin, moderator
-- booking-funnel (TF122): phễu Reels → bấm Đặt → đơn đã trả, bảng `booking_funnel_events` (có cả khách), `GET /api/analytics/booking-funnel`
+- booking-funnel (TF122): phễu Reels → bấm Đặt → đơn đã trả, bảng `booking_funnel_events` (có cả khách), `GET /api/analytics/booking-funnel`. Lấy lại sự kiện cũ một lần: `pnpm analytics:backfill-funnel [--dry-run]`
 - observability: số HTTP từ Prometheus, trace từ Tempo, sức khoẻ dây chuyền sự kiện `GET /api/analytics/observability/pipeline` (TF122)
 
 Consumer `core-analytics` (một consumer duy nhất, `ai-usage/consumers/ai-usage.consumer.ts`) nghe stream ai, content, app-events, commerce.
