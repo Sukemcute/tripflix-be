@@ -58,6 +58,7 @@ export {
   type EventHandler,
   type RedisStreamsConsumerOptions,
 } from './consumer.js';
+export { contextFromTraceparent, currentTraceparent, runInEventTrace } from './trace-context.js';
 export {
   createConsumerMetrics,
   registerPipelineGauges,

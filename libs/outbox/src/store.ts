@@ -31,6 +31,7 @@ function mapEnvelope(row: OutboxRow): EventEnvelope {
     occurredAt: row.occurredAt.toISOString(),
     producer: row.producer,
     ...(row.traceId ? { traceId: row.traceId } : {}),
+    ...(row.traceparent ? { traceparent: row.traceparent } : {}),
     userId: row.userId,
     payload: row.payload,
   };
