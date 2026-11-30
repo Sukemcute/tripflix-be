@@ -1,22 +1,28 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import {
+  DEFAULT_STREAM_PART_SIZE_BYTES,
   ObjectNotFoundError,
   UploadExpiredError,
   UploadIncompleteError,
   buildCdnUrl,
+  chunkIntoParts,
   joinKeyPrefix,
   type CompleteMultipartUploadInput,
   type CreateMultipartUploadInput,
+  type GetDownloadUrlInput,
   type ObjectStorage,
   type PutObjectInput,
   type SignUploadPartInput,
+  type UploadStreamInput,
+  type UploadStreamResult,
 } from './object-storage.js';
 
 interface StoredObject {
   body: Uint8Array;
   contentType: string;
   cacheControl?: string;
+  contentEncoding?: string;
 }
 
 interface PendingUpload {
@@ -101,6 +107,31 @@ export class InMemoryObjectStorage implements ObjectStorage {
 
   putObject({ key, body, contentType, cacheControl }: PutObjectInput): Promise<void> {
     this.objects.set(key, { body, contentType, cacheControl });
+    return Promise.resolve();
+  }
+
+  async uploadStream({
+    key,
+    body,
+    contentType,
+    contentEncoding,
+    partSizeBytes = DEFAULT_STREAM_PART_SIZE_BYTES,
+  }: UploadStreamInput): Promise<UploadStreamResult> {
+    const parts: Buffer[] = [];
+    for await (const part of chunkIntoParts(body, partSizeBytes)) parts.push(part);
+    const joined = Buffer.concat(parts);
+    // Ghi sau khi đọc hết, như S3 chỉ hiện file khi hoàn tất: lỗi giữa chừng thì không có file dở.
+    this.objects.set(key, { body: joined, contentType, contentEncoding });
+    return { bytes: joined.byteLength };
+  }
+
+  getDownloadUrl({ key, expiresInSeconds, fileName }: GetDownloadUrlInput): Promise<string> {
+    const query = new URLSearchParams({ expiresIn: String(expiresInSeconds), fileName });
+    return Promise.resolve(`memory://${key}?${query.toString()}`);
+  }
+
+  deleteObject(key: string): Promise<void> {
+    this.objects.delete(key);
     return Promise.resolve();
   }
 
