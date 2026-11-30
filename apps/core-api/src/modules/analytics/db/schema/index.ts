@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** Mọi bảng của module analytics khai báo trong schema này. */
 export const analyticsSchema = pgSchema('analytics');
@@ -86,5 +86,9 @@ export const bookingFunnelEvents = analyticsSchema.table(
     index('idx_booking_funnel_events_occurred').on(t.occurredAt),
     index('idx_booking_funnel_events_post_occurred').on(t.postId, t.occurredAt),
     index('idx_booking_funnel_events_order').on(t.orderId),
+    // Một đơn chỉ một dòng order: commerce phát order.paid hai lần (eventId khác) thì doanh thu không bị nhân đôi.
+    uniqueIndex('uq_booking_funnel_events_order_paid')
+      .on(t.orderId)
+      .where(sql`${t.stage} = 'order'`),
   ],
 );

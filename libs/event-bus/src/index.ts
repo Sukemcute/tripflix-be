@@ -52,6 +52,7 @@ export class RedisStreamsEventBus implements EventBus {
 }
 
 export {
+  PRUNE_IDLE_CONSUMERS_AFTER_MS,
   RedisStreamsConsumer,
   type ConsumerGroup,
   type DeliveryInfo,
@@ -68,6 +69,9 @@ export {
 export {
   CONSUMER_ALIVE_MS,
   CONSUMER_BUSY_MAX_MS,
+  CONSUMER_BUSY_MAX_MS_BY_GROUP,
+  busyMaxMsOf,
+  compareStreamIds,
   isConsumerActive,
   readPipelineSnapshot,
   type ConsumerInfo,

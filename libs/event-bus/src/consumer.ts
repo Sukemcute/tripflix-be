@@ -36,7 +36,15 @@ export interface RedisStreamsConsumerOptions {
   onError?: (error: unknown, delivery?: DeliveryInfo) => void;
   /** Mặc định đếm qua OpenTelemetry (TF122); test truyền bản giả để kiểm tra. */
   metrics?: ConsumerMetrics;
+  /**
+   * Lúc bật, xoá khỏi group các consumer khác đã im quá chừng này và không giữ việc nào (thường là container cũ, vì tên
+   * consumer là hostname nên mỗi lần deploy thêm một tên). Mặc định 24 giờ; 0 để tắt.
+   */
+  pruneIdleConsumersAfterMs?: number;
 }
+
+/** Consumer còn chạy gọi Redis vài giây một lần, nên im 24 giờ chắc chắn là đã chết. */
+export const PRUNE_IDLE_CONSUMERS_AFTER_MS = 24 * 60 * 60_000;
 
 type StreamEntry = [id: string, fields: string[]];
 
@@ -82,9 +90,38 @@ export class RedisStreamsConsumer {
     return handledCount;
   }
 
+  /**
+   * Xoá consumer cũ không giữ việc (pending 0) và im quá ngưỡng. Không đụng consumer đang giữ việc: xoá chúng làm mất
+   * danh sách việc chưa XACK, XAUTOCLAIM sẽ không lấy lại được. Trả về số consumer đã xoá.
+   */
+  async pruneIdleConsumers(): Promise<number> {
+    const { redis, group, consumer: self, streams } = this.options;
+    const afterMs = this.options.pruneIdleConsumersAfterMs ?? PRUNE_IDLE_CONSUMERS_AFTER_MS;
+    if (afterMs <= 0) return 0;
+    let removed = 0;
+    for (const stream of streams) {
+      const rows = (await redis.xinfo('CONSUMERS', stream, group)) as (string | number)[][];
+      for (const row of rows) {
+        const info: Record<string, string | number> = {};
+        for (let i = 0; i + 1 < row.length; i += 2) info[String(row[i])] = row[i + 1]!;
+        const name = String(info.name);
+        if (name === self || Number(info.pending) > 0 || Number(info.idle) < afterMs) continue;
+        await redis.xgroup('DELCONSUMER', stream, group, name);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
   async start(): Promise<void> {
     if (this.isRunning) return;
     await this.ensureGroups();
+    try {
+      await this.pruneIdleConsumers();
+    } catch (err) {
+      // Dọn tên cũ chỉ cho gọn, lỗi thì vẫn chạy consumer.
+      this.options.onError?.(err);
+    }
     this.isRunning = true;
     this.loop = (async () => {
       while (this.isRunning) {

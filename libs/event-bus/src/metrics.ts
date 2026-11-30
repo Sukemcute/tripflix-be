@@ -70,7 +70,11 @@ export function registerPipelineGauges(readSnapshot: () => Promise<PipelineSnaps
           };
           if (group.lag !== null) observer.observe(lag, group.lag, attributes);
           observer.observe(pending, group.pending, attributes);
-          observer.observe(active, group.consumers.filter(isConsumerActive).length, attributes);
+          observer.observe(
+            active,
+            group.consumers.filter((consumer) => isConsumerActive(consumer, group.name)).length,
+            attributes,
+          );
         }
       }
       observer.observe(deadLetter, snapshot.deadLetter.length);

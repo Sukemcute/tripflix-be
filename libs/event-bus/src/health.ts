@@ -11,8 +11,13 @@ export interface ConsumerInfo {
 
 export interface GroupInfo {
   name: string;
-  /** Sự kiện đã vào stream mà group chưa đọc. Null khi Redis không tính được (stream đã cắt bớt bằng MAXLEN). */
+  /**
+   * Sự kiện đã vào stream mà group chưa đọc. Null khi Redis không đếm được, chủ yếu khi trong đoạn group chưa đọc
+   * có bản ghi bị XDEL. Khi đó dùng `hasUndelivered` để biết còn việc hay không.
+   */
   lag: number | null;
+  /** Stream còn sự kiện mới hơn sự kiện cuối group đã nhận (so id). Đúng cả khi `lag` là null. */
+  hasUndelivered: boolean;
   /** Sự kiện group đã đọc nhưng chưa XACK. */
   pending: number;
   /** Thời điểm (ms) của sự kiện cuối cùng group đã nhận, lấy từ id của Redis; null khi chưa nhận gì. */
@@ -68,15 +73,43 @@ const idTime = (id: unknown): number | null => {
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 };
 
+/** So hai id Redis "<ms>-<seq>": âm khi a cũ hơn b. */
+export function compareStreamIds(a: string, b: string): number {
+  const [aMs = 0n, aSeq = 0n] = a.split('-').map((part) => BigInt(part || '0'));
+  const [bMs = 0n, bSeq = 0n] = b.split('-').map((part) => BigInt(part || '0'));
+  if (aMs !== bMs) return aMs < bMs ? -1 : 1;
+  if (aSeq !== bSeq) return aSeq < bSeq ? -1 : 1;
+  return 0;
+}
+
 /** Consumer còn chạy gọi Redis vài giây một lần (XREADGROUP BLOCK, XAUTOCLAIM). */
 export const CONSUMER_ALIVE_MS = 60_000;
-/** Consumer đang giữ việc có thể bận lâu (video-worker chuyển mã cả phút) mà không gọi Redis. */
-export const CONSUMER_BUSY_MAX_MS = 15 * 60_000;
+/**
+ * Consumer đang giữ việc mà quá lâu không gọi Redis thì coi là đã chết. Mặc định 2 phút: handler của các group dùng
+ * claimIdleMs mặc định 60 giây, chạy lâu hơn thế thì replica khác đã lấy lại việc. Ngưỡng 15 phút trước đây làm
+ * core-analytics chết giữa lúc xử lý vẫn báo xanh suốt 15 phút.
+ */
+export const CONSUMER_BUSY_MAX_MS = 2 * 60_000;
+/**
+ * Group có handler chạy lâu có chủ đích: video-worker chuyển mã cả phút và tự đặt claimIdleMs dài.
+ * Group nào có handler chạy quá CONSUMER_BUSY_MAX_MS (2 phút) phải khai báo ở đây, kèm claimIdleMs dài tương ứng;
+ * không thì trang Hệ thống báo group đó stalled khi đang chạy bình thường.
+ */
+export const CONSUMER_BUSY_MAX_MS_BY_GROUP: Readonly<Record<string, number>> = {
+  'video-worker': 15 * 60_000,
+};
 
-/** Consumer còn hoạt động: mới gọi Redis gần đây, hoặc đang giữ việc chưa quá lâu. */
-export function isConsumerActive(consumer: ConsumerInfo): boolean {
+export function busyMaxMsOf(group?: string): number {
+  return (group === undefined ? undefined : CONSUMER_BUSY_MAX_MS_BY_GROUP[group]) ?? CONSUMER_BUSY_MAX_MS;
+}
+
+/**
+ * Consumer còn hoạt động: mới gọi Redis gần đây, hoặc đang giữ việc chưa quá ngưỡng của group.
+ * Không truyền group thì dùng ngưỡng mặc định (giữ cách gọi cũ một tham số).
+ */
+export function isConsumerActive(consumer: ConsumerInfo, group?: string): boolean {
   return (
-    consumer.idleMs < CONSUMER_ALIVE_MS || (consumer.pending > 0 && consumer.idleMs < CONSUMER_BUSY_MAX_MS)
+    consumer.idleMs < CONSUMER_ALIVE_MS || (consumer.pending > 0 && consumer.idleMs < busyMaxMsOf(group))
   );
 }
 
@@ -97,13 +130,16 @@ export async function readPipelineSnapshot(
   const streamHealth = await Promise.all(
     streams.map(async (stream): Promise<StreamHealth> => {
       let groupRows: Flat[] = [];
+      let streamRow: Record<string, string | number | null>;
       try {
         groupRows = (await redis.xinfo('GROUPS', stream)) as Flat[];
+        streamRow = toRecord((await redis.xinfo('STREAM', stream)) as Flat);
       } catch (err) {
         if (!isMissingKey(err)) throw err;
         return { stream, length: 0, groups: [] };
       }
-      const length = await redis.xlen(stream);
+      const length = asNumber(streamRow.length);
+      const lastGeneratedId = String(streamRow['last-generated-id'] ?? '0-0');
       const groups = await Promise.all(
         groupRows.map(async (raw): Promise<GroupInfo> => {
           const row = toRecord(raw);
@@ -112,6 +148,7 @@ export async function readPipelineSnapshot(
           return {
             name,
             lag: row.lag === null || row.lag === undefined ? null : asNumber(row.lag),
+            hasUndelivered: compareStreamIds(String(row['last-delivered-id'] ?? '0-0'), lastGeneratedId) < 0,
             pending: asNumber(row.pending),
             lastDeliveredAt: idTime(row['last-delivered-id']),
             consumers: consumerRows.map((consumerRaw) => {

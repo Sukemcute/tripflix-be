@@ -36,8 +36,10 @@ export interface PipelineHealth {
 }
 
 export function classifyGroup(group: GroupInfo): Pick<PipelineGroupHealth, 'status' | 'activeConsumers'> {
-  const activeConsumers = group.consumers.filter(isConsumerActive).length;
-  const backlog = (group.lag ?? 0) + group.pending;
+  const activeConsumers = group.consumers.filter((consumer) => isConsumerActive(consumer, group.name)).length;
+  // lag null (Redis không đếm được): biết còn việc nhờ so id, tính là 1 để không xếp nhầm stalled thành idle.
+  const unread = group.lag ?? (group.hasUndelivered ? 1 : 0);
+  const backlog = unread + group.pending;
   if (activeConsumers === 0) return { status: backlog > 0 ? 'stalled' : 'idle', activeConsumers };
   return { status: backlog >= LAG_WARN ? 'lagging' : 'ok', activeConsumers };
 }
