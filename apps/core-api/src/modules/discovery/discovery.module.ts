@@ -21,7 +21,6 @@ import {
   PRODUCT_FEATURE_STORE,
   PRODUCT_PROFILE_CATALOG,
   INGEST_QUOTA,
-  POST_BUILD_RUNNER,
   RECOMMEND_TUNING,
   RECENT_POSTS_STORE,
   RECOMMEND_CATALOG,
@@ -39,8 +38,7 @@ import { AiEmbeddingClient } from './recommend/infra/ai-embedding.client.js';
 import { DrizzleRecommendStore } from './recommend/infra/drizzle-recommend.store.js';
 import { RedisIngestQuota } from './recommend/infra/redis-ingest-quota.store.js';
 import { RedisRecommendTuning } from './recommend/infra/redis-recommend-tuning.store.js';
-import { ThreadPostBuildRunner } from './recommend/infra/thread-post-build-runner.js';
-import { InProcessPostBuildRunner } from './recommend/application/post-build-runner.js';
+import { CPU_TASK_RUNNER, InProcessCpuTaskRunner, ThreadCpuTaskRunner, type CpuTaskRunner } from './cpu-tasks/cpu-task-runner.js';
 import { RedisRecentPostsStore } from './recommend/infra/redis-recent-posts.store.js';
 import { RedisServedStore } from './recommend/infra/redis-served.store.js';
 import { TypesenseTasteRetrieval } from './recommend/infra/typesense-taste.retrieval.js';
@@ -198,12 +196,12 @@ const productProfileCatalog = (commerce: CommerceFacade): ProductProfileCatalog 
     },
     {
       provide: EXPLORE_STORE,
-      inject: [CORE_ENV, DB_POOLS, REDIS, TYPESENSE_CLIENT],
-      useFactory: (env: CoreEnv, pools: DbPools, redis: Redis, client: TypesenseClient | null) => {
-        const pgStore = new DrizzleExploreStore(createDb(pools.discovery));
+      inject: [CORE_ENV, DB_POOLS, REDIS, TYPESENSE_CLIENT, CPU_TASK_RUNNER],
+      useFactory: (env: CoreEnv, pools: DbPools, redis: Redis, client: TypesenseClient | null, cpu: CpuTaskRunner) => {
+        const pgStore = new DrizzleExploreStore(createDb(pools.discovery), cpu);
         if (!client) return pgStore;
         const statsCache = new ExploreStatsCache(redis, () => pgStore.loadAllCounts());
-        return new TypesenseExploreStore(client, statsCache, pgStore, redis, env.TYPESENSE_COLLECTION_ALIAS);
+        return new TypesenseExploreStore(client, statsCache, pgStore, redis, env.TYPESENSE_COLLECTION_ALIAS, cpu);
       },
     },
     { provide: PLACES_STORE, inject: [DB_POOLS], useFactory: (pools: DbPools) => new DrizzlePlacesStore(createDb(pools.discovery)) },
@@ -228,10 +226,10 @@ const productProfileCatalog = (commerce: CommerceFacade): ProductProfileCatalog 
     { provide: INGEST_QUOTA, inject: [REDIS], useFactory: (redis: Redis) => new RedisIngestQuota(redis) },
     { provide: RECOMMEND_TUNING, inject: [REDIS], useFactory: (redis: Redis) => new RedisRecommendTuning(redis) },
     {
-      // Vitest không nạp được file worker .ts: test chạy builder trong process.
-      provide: POST_BUILD_RUNNER,
+      // Phần tính nặng của job (post builder, dựng chỉ mục) chạy trong worker_thread. Vitest không nạp được file worker .ts: test chạy trong process.
+      provide: CPU_TASK_RUNNER,
       inject: [CORE_ENV],
-      useFactory: (env: CoreEnv) => (env.NODE_ENV === 'test' ? new InProcessPostBuildRunner() : new ThreadPostBuildRunner()),
+      useFactory: (env: CoreEnv) => (env.NODE_ENV === 'test' ? new InProcessCpuTaskRunner() : new ThreadCpuTaskRunner()),
     },
     {
       provide: TEXT_EMBEDDER,

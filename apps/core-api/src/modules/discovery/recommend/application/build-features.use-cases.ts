@@ -7,13 +7,12 @@ import { groupBy } from '../domain/group-by.js';
 import { placeIdOfPost } from '../domain/place-of-post.js';
 import { resolveAlgo } from '../domain/registry.js';
 import { CAPTION_MODEL } from '../domain/topics.js';
-import { InProcessPostBuildRunner } from './post-build-runner.js';
+import { CPU_TASK_RUNNER, InProcessCpuTaskRunner, type CpuTaskRunner } from '../../cpu-tasks/cpu-task-runner.js';
+import type { PostScoresPart } from '../../cpu-tasks/cpu-tasks.js';
 import {
-  POST_BUILD_RUNNER,
   RECOMMEND_CATALOG,
   RECOMMEND_STORE,
   TEXT_EMBEDDER,
-  type PostBuildRunner,
   type RecommendCatalog,
   type RecommendPostRow,
   type RecommendSourcePost,
@@ -90,7 +89,7 @@ export class BuildFeaturesUseCases {
     @Inject(RECOMMEND_STORE) private readonly store: RecommendStore,
     @Inject(RECOMMEND_CATALOG) private readonly catalog: RecommendCatalog,
     @Optional() @Inject(TEXT_EMBEDDER) private readonly embedder?: TextEmbedder,
-    @Optional() @Inject(POST_BUILD_RUNNER) private readonly postRunner: PostBuildRunner = new InProcessPostBuildRunner(),
+    @Optional() @Inject(CPU_TASK_RUNNER) private readonly cpu: CpuTaskRunner = new InProcessCpuTaskRunner(),
   ) {}
 
   /**
@@ -224,20 +223,30 @@ export class BuildFeaturesUseCases {
     }));
     signal?.throwIfAborted();
     const postType = new Map(posts.map((p) => [p.postId, p.postType]));
-    const session = await this.postRunner.open(items, now, signal);
+    // Post builder tính trong worker_thread (CPU_TASKS 'recommend.postScores'); dừng khẩn cấp thì kill thread ngay giữa lúc tính.
+    const scores = new Map<string, PostScoresPart>();
+    let threadError: unknown = null;
     try {
-      for (const builder of postBuilders) {
-        await this.runBuilder(builder.key, now, failedBuilders, signal, async () => {
-          const out = await session.build(builder);
-          signal?.throwIfAborted();
-          await this.store.replacePostScores(
-            builder.key,
-            out.filter((o) => postType.has(o.postId)).map((o) => ({ ...o, postType: postType.get(o.postId)! })),
-          );
-        });
-      }
-    } finally {
-      await session.close();
+      await this.cpu.run(
+        'recommend.postScores',
+        { items, now: now.toISOString(), builderKeys: postBuilders.map((b) => b.key) },
+        { signal, onPart: (part) => scores.set(part.key, part) },
+      );
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason;
+      threadError = error;
+    }
+    for (const builder of postBuilders) {
+      await this.runBuilder(builder.key, now, failedBuilders, signal, async () => {
+        const part = scores.get(builder.key);
+        if (!part) throw threadError ?? new Error(`Thread tính điểm không trả kết quả của ${builder.key}`);
+        if (!part.ok) throw new Error(part.message);
+        signal?.throwIfAborted();
+        await this.store.replacePostScores(
+          builder.key,
+          part.out.filter((o) => postType.has(o.postId)).map((o) => ({ ...o, postType: postType.get(o.postId)! })),
+        );
+      });
     }
 
     const userIds = await this.store.listActiveUserIds(now);

@@ -1,4 +1,4 @@
-import type { BuiltIndex, ExploreSource, IndexedDoc } from '../domain/explore/types.js';
+import type { ExploreObject, ExploreSource, IndexedDoc } from '../domain/explore/types.js';
 import type { QueryGramRow } from '../domain/explore/vocab-gaps.js';
 import type { PointOfInterestSeed, PoiPlace } from '../domain/points-of-interest.js';
 import type { HotelSummary, SuggestEntity, SuggestType } from '../domain/suggest-entity.js';
@@ -11,9 +11,11 @@ export const PLACES_STORE = Symbol('PLACES_STORE');
 
 /** Chỉ mục tìm khám phá (Typesense hoặc Postgres). */
 export interface ExploreStore extends ExploreSource {
-  /** Thay toàn bộ chỉ mục. false = worker khác đang dựng, bỏ lượt này. */
-  /** signal bị huỷ thì bỏ phần đang dựng, chỉ mục đang phục vụ giữ nguyên. */
-  replaceAll(index: BuiltIndex, signal?: AbortSignal): Promise<boolean>;
+  /**
+   * Dựng chỉ mục từ object nguồn rồi thay toàn bộ chỉ mục; trả số tài liệu, null = worker khác đang dựng, bỏ lượt này.
+   * Phần dựng (CPU) chạy trong worker_thread. signal bị huỷ thì bỏ phần đang dựng, chỉ mục đang phục vụ giữ nguyên.
+   */
+  replaceAll(objects: readonly ExploreObject[], signal?: AbortSignal): Promise<number | null>;
   /** Thêm hoặc cập nhật một nhóm tài liệu lên chỉ mục (real-time event sync). */
   upsertDocuments?(docs: readonly IndexedDoc[]): Promise<number>;
   /** Chỉ mục đã dựng và có tài liệu chưa (engine ngoài; Postgres không khai báo). */

@@ -1,10 +1,11 @@
 import type { Db } from '@tripflix/db';
 import { and, arrayOverlaps, asc, between, eq, gte, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { searchCounts, searchDocuments, searchQueryGrams } from '../../db/schema/index.js';
+import { InProcessCpuTaskRunner, type CpuTaskRunner } from '../../cpu-tasks/cpu-task-runner.js';
 import type { ExploreStore } from '../application/ports.js';
 import { candidateLimitOf } from '../domain/explore/memory-source.js';
 import { PHRASE_NS } from '../domain/explore/stats.js';
-import type { BuiltIndex, CandidateFilter, CountRow, IndexedDoc } from '../domain/explore/types.js';
+import type { CandidateFilter, CountRow, ExploreObject, IndexedDoc } from '../domain/explore/types.js';
 import { MAX_SAMPLES, type QueryGramRow } from '../domain/explore/vocab-gaps.js';
 
 const CHUNK = 1000;
@@ -14,7 +15,10 @@ const INDEX_LOCK = 'discovery.explore-index';
 const MAX_QUERY_GRAMS = 2_000;
 
 export class DrizzleExploreStore implements ExploreStore {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly cpu: CpuTaskRunner = new InProcessCpuTaskRunner(),
+  ) {}
 
   async counts(keys: ReadonlyArray<{ ns: string; key: string }>): Promise<CountRow[]> {
     if (!keys.length) return [];
@@ -97,14 +101,30 @@ export class DrizzleExploreStore implements ExploreStore {
     return rows.map((r) => r.doc);
   }
 
-  /** Một transaction: dừng khẩn cấp giữa chừng thì rollback, chỉ mục cũ còn nguyên. */
-  async replaceAll(index: BuiltIndex, signal?: AbortSignal): Promise<boolean> {
+  /**
+   * Dựng chỉ mục trong worker_thread (`explore.index`), rồi ghi trong một transaction: dừng khẩn cấp giữa chừng thì
+   * kill thread hoặc rollback, chỉ mục cũ còn nguyên.
+   */
+  async replaceAll(objects: readonly ExploreObject[], signal?: AbortSignal): Promise<number | null> {
+    const built: IndexedDoc[] = [];
+    const counts: CountRow[] = [];
+    await this.cpu.run(
+      'explore.index',
+      { objects: objects as ExploreObject[] },
+      {
+        signal,
+        onPart: (part) => {
+          if ('docs' in part) built.push(...part.docs);
+          else if ('counts' in part) counts.push(...part.counts);
+        },
+      },
+    );
     return this.db.transaction(async (tx) => {
       const lock = await tx.execute<{ ok: boolean }>(sql`select pg_try_advisory_xact_lock(hashtextextended(${INDEX_LOCK}, 0)) as ok`);
-      if (!lock.rows[0]?.ok) return false;
+      if (!lock.rows[0]?.ok) return null;
       await tx.delete(searchDocuments);
       await tx.delete(searchCounts);
-      const docs = index.docs.map((d) => ({
+      const docs = built.map((d) => ({
         id: d.id,
         vertical: d.vertical,
         ord: d.ord,
@@ -121,9 +141,11 @@ export class DrizzleExploreStore implements ExploreStore {
         signal?.throwIfAborted();
         await tx.insert(searchDocuments).values(docs.slice(i, i + CHUNK));
       }
-      signal?.throwIfAborted();
-      for (let i = 0; i < index.counts.length; i += CHUNK) await tx.insert(searchCounts).values(index.counts.slice(i, i + CHUNK));
-      return true;
+      for (let i = 0; i < counts.length; i += CHUNK) {
+        signal?.throwIfAborted();
+        await tx.insert(searchCounts).values(counts.slice(i, i + CHUNK));
+      }
+      return built.length;
     });
   }
 

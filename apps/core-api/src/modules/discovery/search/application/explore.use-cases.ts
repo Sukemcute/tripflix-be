@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { calculateCompleteness } from '../../../content/index.js';
 import { RECOMMEND_STORE, type RecommendStore } from '../../recommend/application/ports.js';
-import { buildIndex, indexDoc, VERTICAL_OF } from '../domain/explore/build.js';
+import { indexDoc, VERTICAL_OF } from '../domain/explore/build.js';
 import { searchExplore, type ExploreItem, type Relax } from '../domain/explore/rank.js';
 import type { Understood } from '../domain/explore/query.js';
 import { paginate } from '../domain/stays.js';
@@ -283,10 +283,14 @@ function toResultItem({ obj, reason }: ExploreItem, names: AuthorNames): Explore
   };
 }
 
-async function readAll<T>(list: (cursor: string | null) => Promise<{ items: T[]; nextCursor: string | null }>): Promise<T[]> {
+async function readAll<T>(
+  list: (cursor: string | null) => Promise<{ items: T[]; nextCursor: string | null }>,
+  signal?: AbortSignal,
+): Promise<T[]> {
   const all: T[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
+    signal?.throwIfAborted();
     const res = await list(cursor);
     all.push(...res.items);
     if (!res.nextCursor || res.nextCursor === cursor) break;
@@ -526,20 +530,24 @@ export class ExploreUseCases {
   }
 
   /** Dựng lại toàn bộ chỉ mục từ commerce + content + điểm OSM. Trả số tài liệu, hoặc null nếu worker khác đang dựng. */
-  /** `signal` (admin dừng khẩn cấp): dừng trước khi ghi, hoặc store tự bỏ phần dựng dở; chỉ mục cũ giữ nguyên. */
+  /**
+   * Ba pha: luồng chính đọc nguồn (qua facade) → store dựng chỉ mục trong worker_thread → luồng chính ghi.
+   * `signal` (admin dừng khẩn cấp): kiểm giữa các trang đọc, kill thread khi đang dựng, kiểm giữa các lô ghi; chỉ mục cũ giữ nguyên.
+   */
   async rebuildIndex(signal?: AbortSignal): Promise<number | null> {
     const [hotels, posts, places, points] = await Promise.all([
-      readAll((c) => this.catalog.listHotels(c)),
-      readAll((c) => this.catalog.listPosts(c)),
+      readAll((c) => this.catalog.listHotels(c), signal),
+      readAll((c) => this.catalog.listPosts(c), signal),
       this.places.listPlaces(),
       this.places.listPoints(),
     ]);
     const placeName = new Map(places.map((p) => [p.id, p.name]));
     const pois = points.flatMap((p) => pointToObject(p, placeName.get(p.cityId) ?? '') ?? []);
     const bins = await this.loadPostBins(posts.map((p) => p.id));
-    const index = buildIndex([...hotels.map(hotelToObject), ...posts.map((p) => withBins(postToObject(p), bins.get(p.id))), ...pois]);
     signal?.throwIfAborted();
-    if (!(await this.store.replaceAll(index, signal))) return null;
+    const objects = [...hotels.map(hotelToObject), ...posts.map((p) => withBins(postToObject(p), bins.get(p.id))), ...pois];
+    const total = await this.store.replaceAll(objects, signal);
+    if (total === null) return null;
     // Bài bị ẩn sau lúc đọc ở trên đã bị replaceAll ghi lại, và lượt xoá của consumer có thể đã hụt vì đụng transaction.
     // Hỏi lại Content sau khi commit thì bắt được hết: Content lưu trạng thái ẩn trước khi phát event.
     // Lỗi ở đây chỉ để lại bài ẩn tới lượt sau, chỉ mục mới vẫn dùng được.
@@ -549,7 +557,7 @@ export class ExploreUseCases {
     } catch (error) {
       this.logger.error(`Dọn bài ẩn sau khi dựng chỉ mục lỗi: ${(error as Error).message}`);
     }
-    return index.docs.length;
+    return total;
   }
 
   /** Đồng bộ ngay một bài viết theo sự kiện (upsert khi còn công khai, hoặc gỡ nếu đã ẩn/xoá). */

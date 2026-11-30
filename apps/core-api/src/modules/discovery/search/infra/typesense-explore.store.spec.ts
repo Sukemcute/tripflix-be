@@ -1,5 +1,6 @@
 import type { Redis } from 'ioredis';
 import { buildIndex } from '../domain/explore/build.js';
+import type { ExploreObject } from '../domain/explore/types.js';
 import { FAR_KM } from '../domain/explore/rank.js';
 import type { ExploreStore } from '../application/ports.js';
 import { ExploreStatsCache } from './explore-stats.cache.js';
@@ -22,10 +23,11 @@ function mockRedis(lockResult: 'OK' | null = 'OK') {
 }
 
 describe('TypesenseExploreStore', () => {
-  const index = buildIndex([
+  const objects: ExploreObject[] = [
     { id: 'hotel:H1', refId: 'H1', kind: 'stay', title: 'Resort Đà Lạt', place: 'Đà Lạt', priceNight: 1_500_000, stars: 4 },
     { id: 'post:P1', refId: 'P1', kind: 'post', title: 'Review Đà Lạt', place: 'Đà Lạt', likes: 5, n: 1, createdAt: '2026-11-01T00:00:00Z' },
-  ]);
+  ];
+  const index = buildIndex(objects);
 
   const queryGramsStore = {
     recordQueryGrams: vi.fn(async () => undefined),
@@ -38,20 +40,19 @@ describe('TypesenseExploreStore', () => {
     const statsCache = new ExploreStatsCache(redis as unknown as Pick<Redis, 'get' | 'set'>);
     const createCollection = vi.fn(async () => undefined);
     const upsertSynonym = vi.fn(async () => undefined);
-    const importDocuments = vi.fn(async () => ({ success: 2, failed: 0 }));
+    const importNdjson = vi.fn(async () => ({ success: 2, failed: 0 }));
     const upsertAlias = vi.fn(async () => undefined);
     const listCollections = vi.fn(async () => [{ name: 'explore_1', num_documents: 1 }, { name: 'other', num_documents: 1 }]);
     const deleteCollection = vi.fn(async () => undefined);
     const getAlias = vi.fn(async () => null);
-    const client = { getAlias, createCollection, upsertSynonym, importDocuments, upsertAlias, listCollections, deleteCollection } as unknown as TypesenseClient;
+    const client = { getAlias, createCollection, upsertSynonym, importNdjson, upsertAlias, listCollections, deleteCollection } as unknown as TypesenseClient;
 
     const store = new TypesenseExploreStore(client, statsCache, queryGramsStore, redis as unknown as Pick<Redis, 'set' | 'eval'>, 'explore');
-    const ok = await store.replaceAll(index);
-    expect(ok).toBe(true);
+    expect(await store.replaceAll(objects)).toBe(2);
     expect(createCollection).toHaveBeenCalledTimes(1);
     expect(upsertSynonym).toHaveBeenCalled();
     const versioned = new RegExp(`^explore_${EXPLORE_SCHEMA_VERSION}_\\d+$`);
-    expect(importDocuments).toHaveBeenCalledWith(expect.stringMatching(versioned), expect.any(Array), 'create');
+    expect(importNdjson).toHaveBeenCalledWith(expect.stringMatching(versioned), [expect.any(String)], 'create', undefined);
     expect(upsertAlias).toHaveBeenCalledWith('explore', expect.stringMatching(versioned));
     expect(deleteCollection).toHaveBeenCalledWith('explore_1');
     expect(deleteCollection).not.toHaveBeenCalledWith('other');
@@ -62,7 +63,7 @@ describe('TypesenseExploreStore', () => {
     const redis = mockRedis('OK');
     const statsCache = new ExploreStatsCache(redis as unknown as Pick<Redis, 'get' | 'set'>);
     const controller = new AbortController();
-    const importDocuments = vi.fn(async () => {
+    const importNdjson = vi.fn(async () => {
       controller.abort(new Error('Dừng khẩn cấp: thử'));
       return { success: 2, failed: 0 };
     });
@@ -72,24 +73,24 @@ describe('TypesenseExploreStore', () => {
       getAlias: vi.fn(async () => null),
       createCollection: vi.fn(async () => undefined),
       upsertSynonym: vi.fn(async () => undefined),
-      importDocuments,
+      importNdjson,
       upsertAlias,
       deleteCollection,
     } as unknown as TypesenseClient;
     const store = new TypesenseExploreStore(client, statsCache, queryGramsStore, redis as unknown as Pick<Redis, 'set' | 'eval'>, 'explore');
-    await expect(store.replaceAll(index, controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
+    await expect(store.replaceAll(objects, controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
     expect(upsertAlias).not.toHaveBeenCalled();
     expect(deleteCollection).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^explore_${EXPLORE_SCHEMA_VERSION}_\\d+$`)));
     expect(redis.eval).toHaveBeenCalledTimes(1);
   });
 
-  it('replaceAll: bỏ lượt (trả false) khi worker khác đang giữ khoá Redis', async () => {
+  it('replaceAll: bỏ lượt (trả null) khi worker khác đang giữ khoá Redis', async () => {
     const redis = mockRedis(null);
     const statsCache = new ExploreStatsCache(redis as unknown as Pick<Redis, 'get' | 'set'>);
     const createCollection = vi.fn();
     const client = { createCollection } as unknown as TypesenseClient;
     const store = new TypesenseExploreStore(client, statsCache, queryGramsStore, redis as unknown as Pick<Redis, 'set' | 'eval'>, 'explore');
-    expect(await store.replaceAll(index)).toBe(false);
+    expect(await store.replaceAll(objects)).toBeNull();
     expect(createCollection).not.toHaveBeenCalled();
   });
 
@@ -179,14 +180,15 @@ describe('TypesenseExploreStore', () => {
         { id: 'post:GONE', content_hash: 'x' },
       ]),
       upsertSynonym: vi.fn(async () => undefined),
-      importDocuments: vi.fn(async () => ({ success: 1, failed: 0 })),
+      importNdjson: vi.fn(async () => ({ success: 1, failed: 0 })),
       deleteDocumentsByIds: vi.fn(async () => 1),
       createCollection: vi.fn(),
       upsertAlias: vi.fn(),
     };
     const store = new TypesenseExploreStore(client as unknown as TypesenseClient, statsCache, queryGramsStore, redis as unknown as Pick<Redis, 'set' | 'eval'>, 'explore');
-    expect(await store.replaceAll(index)).toBe(true);
-    expect(client.importDocuments).toHaveBeenCalledWith(current, [expect.objectContaining({ id: post!.id })], 'upsert');
+    expect(await store.replaceAll(objects)).toBe(2);
+    expect(client.importNdjson).toHaveBeenCalledWith(current, [expect.stringContaining(`"id":"${post!.id}"`)], 'upsert', undefined);
+    expect((client.importNdjson.mock.calls as unknown as Array<[string, string[]]>)[0]![1][0]).not.toContain(hotel!.id);
     expect(client.deleteDocumentsByIds).toHaveBeenCalledWith(current, ['post:GONE']);
     expect(client.createCollection).not.toHaveBeenCalled();
     expect(client.upsertAlias).not.toHaveBeenCalled();
@@ -200,13 +202,13 @@ describe('TypesenseExploreStore', () => {
       exportDocuments: vi.fn(),
       createCollection: vi.fn(async () => undefined),
       upsertSynonym: vi.fn(async () => undefined),
-      importDocuments: vi.fn(async () => ({ success: 2, failed: 0 })),
+      importNdjson: vi.fn(async () => ({ success: 2, failed: 0 })),
       upsertAlias: vi.fn(async () => undefined),
       listCollections: vi.fn(async () => [{ name: 'explore_1795540833445', num_documents: 2 }]),
       deleteCollection: vi.fn(async () => undefined),
     };
     const store = new TypesenseExploreStore(client as unknown as TypesenseClient, statsCache, queryGramsStore, redis as unknown as Pick<Redis, 'set' | 'eval'>, 'explore');
-    expect(await store.replaceAll(index)).toBe(true);
+    expect(await store.replaceAll(objects)).toBe(2);
     expect(client.exportDocuments).not.toHaveBeenCalled();
     expect(client.createCollection).toHaveBeenCalledTimes(1);
     expect(client.deleteCollection).toHaveBeenCalledWith('explore_1795540833445');
