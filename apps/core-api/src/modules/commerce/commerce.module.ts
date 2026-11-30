@@ -27,6 +27,7 @@ import { AdminCalendarController } from './inventory/api/admin-calendar.controll
 import { FlightsController } from './inventory/api/flights.controller.js';
 import { HotelsController } from './inventory/api/hotels.controller.js';
 import { CalendarAdminUseCases } from './inventory/application/calendar-admin.use-cases.js';
+import { CommerceCacheInvalidator } from './inventory/application/cache-invalidator.js';
 import { CalendarUseCases } from './inventory/application/calendar.use-cases.js';
 import { CatalogUseCases } from './inventory/application/catalog.use-cases.js';
 import { FlightSearchUseCases } from './inventory/application/flight-search.use-cases.js';
@@ -64,16 +65,19 @@ const READ_CALENDAR_REFRESH_MS = 10_000;
  * Trang chỉ đọc lấy lịch từ bộ nhớ (đo tải TF29: lịch là phần đọc database nhiều nhất của trang tìm).
  * Tiến trình chỉ chạy job (APP_ROLE=worker) và test đọc thẳng database: test cần thấy ngay thay đổi vừa ghi.
  */
-function buildReadCalendar(store: CommerceStore, today: Today, env: CoreEnv): ReadCalendar {
+function buildReadCalendar(store: CommerceStore, today: Today, env: CoreEnv, invalidator: CommerceCacheInvalidator): ReadCalendar {
   if (process.env.NODE_ENV === 'test' || env.APP_ROLE === 'worker' || !hasBulkLoad(store.calendar)) return store.calendar;
   const logger = new Logger('CommerceCalendarSnapshot');
-  return new CalendarSnapshot({
+  const snapshot = new CalendarSnapshot({
     fallback: store.calendar,
     source: store.calendar,
     today,
     refreshMs: READ_CALENDAR_REFRESH_MS,
     onError: (error) => logger.warn({ err: error }, 'Nạp lịch vào bộ nhớ lỗi, dùng bản cũ'),
   });
+  // Admin sửa lịch: nạp phần đổi ngay, không chờ tới lượt 10 giây.
+  invalidator.registerSource('calendar.snapshot', () => snapshot.refreshNow());
+  return snapshot;
 }
 
 const VNPAY_SANDBOX_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
@@ -144,7 +148,8 @@ function buildMediaUrl(cdnBaseUrl: string | undefined): MediaUrl {
     CommerceMetrics,
     { provide: ORDER_STORE, useClass: DrizzleOrderStore },
     { provide: TODAY, useValue: todayInVietnam },
-    { provide: READ_CALENDAR, inject: [COMMERCE_STORE, TODAY, CORE_ENV], useFactory: buildReadCalendar },
+    CommerceCacheInvalidator,
+    { provide: READ_CALENDAR, inject: [COMMERCE_STORE, TODAY, CORE_ENV, CommerceCacheInvalidator], useFactory: buildReadCalendar },
     { provide: COMMERCE_CLOCK, useValue: (() => new Date()) satisfies Clock },
     {
       provide: COMMERCE_OUTBOX,

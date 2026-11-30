@@ -77,6 +77,14 @@ describe('CalendarSnapshot', () => {
     expect(calls.bulk).toBe(1);
   });
 
+  it('refreshNow không dùng chung lượt đang chạy mà nạp thêm một lượt sau nó', async () => {
+    const { snapshot, calls } = setup(new Map());
+    const running = snapshot.refresh();
+    await snapshot.refreshNow();
+    await running;
+    expect(calls.bulk).toBe(2);
+  });
+
   it('chỉ bật với store có hàm nạp cả lịch', () => {
     expect(hasBulkLoad({ loadAllRoomDays: () => null, loadAllFlightDays: () => null })).toBe(true);
     expect(hasBulkLoad({ loadRoomDays: () => null })).toBe(false);

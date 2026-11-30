@@ -108,6 +108,17 @@ describe('commerce E2E: màn Lịch trống & giá', () => {
     ]);
   });
 
+  it('sửa giá xong thì trang khách sạn thấy giá mới ngay, không chờ hết hạn cache', async () => {
+    const hotelUrl = '/api/hotels/bien-xanh-ab12?checkIn=2026-12-05&checkOut=2026-12-06';
+    const before = (await request(app.getHttpServer()).get(hotelUrl).expect(200)).body.priceFrom;
+    // Lần đọc thứ hai trong hạn sống: lấy từ cache.
+    expect((await request(app.getHttpServer()).get(hotelUrl).expect(200)).body.priceFrom).toBe(before);
+    await request(app.getHttpServer()).patch(roomUrl).set(ADMIN).send({ from: '2026-12-05', to: '2026-12-05', price: 3_000_000 }).expect(200);
+    const after = (await request(app.getHttpServer()).get(hotelUrl).expect(200)).body.priceFrom;
+    expect(after).not.toBe(before);
+    expect(after).toBeGreaterThan(before);
+  });
+
   it('không cho giảm số phòng dưới held + sold: 409 kèm ngày vi phạm, không ngày nào bị đổi, không ghi audit', async () => {
     store.patchRoomDay('H1--STD', '2026-12-06', { held: 1, sold: 2 });
     const res = await request(app.getHttpServer()).patch(roomUrl).set(ADMIN).send({ from: '2026-12-05', to: '2026-12-07', total: 2 }).expect(409);
