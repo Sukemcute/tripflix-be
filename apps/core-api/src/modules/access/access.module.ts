@@ -7,12 +7,17 @@ import {
   createServiceTokenVerifier,
   type SidBlocklist,
 } from '@tripflix/auth';
-import { buildTransactionHostToken, type ModuleTransactionHost } from '@tripflix/db';
+import { buildTransactionHostToken, createDb, type ModuleTransactionHost } from '@tripflix/db';
+import { DrizzleIdempotencyStore, IdempotencyModule } from '@tripflix/idempotency';
 import type { Redis } from 'ioredis';
 import { createLocalJWKSet, createRemoteJWKSet } from 'jose';
 import { DEFAULT_GOOGLE_JWKS_URL } from '../../platform/env.js';
 import type { CoreEnv } from '../../platform/env.js';
-import { CORE_ENV, REDIS } from '../../platform/tokens.js';
+import { CORE_ENV, DB_POOLS, REDIS, type DbPools } from '../../platform/tokens.js';
+import { accessIdempotencyKeys } from './db/schema/index.js';
+import { AdminEmailUpdateController, EmailUpdateImagesController, EmailUpdateSubscriptionController } from './email-updates/api/email-update.controller.js';
+import { EmailUpdateUseCases } from './email-updates/application/email-update.use-cases.js';
+import { EmailUpdateRepository } from './email-updates/infra/email-update.repository.js';
 import { AccountController } from './account/api/account.controller.js';
 import { PasswordResetController } from './account/api/password-reset.controller.js';
 import { UserSearchController } from './account/api/user-search.controller.js';
@@ -148,6 +153,10 @@ export class AccessInfraModule {}
 @Module({
   imports: [
     AccessInfraModule,
+    IdempotencyModule.forFeature({
+      inject: [DB_POOLS],
+      useFactory: (pools: DbPools) => new DrizzleIdempotencyStore(createDb(pools.access), accessIdempotencyKeys),
+    }),
     // core-api tự kiểm token bằng khoá công khai của chính nó, không gọi HTTP tới /.well-known/jwks.json.
     AuthModule.forRootAsync({
       imports: [AccessInfraModule],
@@ -172,6 +181,9 @@ export class AccessInfraModule {}
     JwksController,
     AdminController,
     AdminModuleAccessController,
+    AdminEmailUpdateController,
+    EmailUpdateImagesController,
+    EmailUpdateSubscriptionController,
     UserSearchController,
   ],
   providers: [
@@ -182,6 +194,8 @@ export class AccessInfraModule {}
     StaffUseCases,
     AdminModuleAccess,
     { provide: APP_INTERCEPTOR, useClass: AdminModuleAccessInterceptor },
+    EmailUpdateUseCases,
+    EmailUpdateRepository,
     UserSearchUseCases,
     ServiceTokenUseCases,
     PasswordEncryption,

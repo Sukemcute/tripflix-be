@@ -1,6 +1,8 @@
 import { eventEnvelopeSchema, type EventEnvelope } from '@tripflix/contracts';
 import type { Redis } from 'ioredis';
+import { performance } from 'node:perf_hooks';
 import { CONSUMER_GROUPS, STREAMS, type StreamName } from './index.js';
+import { createConsumerMetrics, type ConsumerMetrics } from './metrics.js';
 
 /** Số bản ghi tối đa (xấp xỉ) của stream:dead-letter; cùng giá trị với worker của tripflix-ai. */
 export const DEAD_LETTER_MAXLEN = 10_000;
@@ -31,6 +33,8 @@ export interface RedisStreamsConsumerOptions {
   /** Giao quá số lần này mà vẫn lỗi thì chuyển sang stream:dead-letter để xem tay. */
   maxDeliveries?: number;
   onError?: (error: unknown, delivery?: DeliveryInfo) => void;
+  /** Mặc định đếm qua OpenTelemetry (TF122); test truyền bản giả để kiểm tra. */
+  metrics?: ConsumerMetrics;
 }
 
 type StreamEntry = [id: string, fields: string[]];
@@ -43,8 +47,11 @@ type StreamEntry = [id: string, fields: string[]];
 export class RedisStreamsConsumer {
   private isRunning = false;
   private loop: Promise<void> = Promise.resolve();
+  private readonly metrics: ConsumerMetrics;
 
-  constructor(private readonly options: RedisStreamsConsumerOptions) {}
+  constructor(private readonly options: RedisStreamsConsumerOptions) {
+    this.metrics = options.metrics ?? createConsumerMetrics();
+  }
 
   /** Tạo group nếu chưa có, đọc từ đầu stream để không bỏ sót sự kiện phát lúc service còn tắt. */
   async ensureGroups(): Promise<void> {
@@ -151,13 +158,17 @@ export class RedisStreamsConsumer {
       await this.moveToDeadLetter(delivery, raw, new Error(`Giao quá ${maxDeliveries} lần`));
       return true;
     }
+    const labels = { group, stream };
+    const startedAt = performance.now();
     try {
       await handler(event, delivery);
     } catch (err) {
+      this.metrics.record('retry', labels, (performance.now() - startedAt) / 1000);
       onError?.(err, delivery);
       return false;
     }
     await redis.xack(stream, group, messageId);
+    this.metrics.record('ok', labels, (performance.now() - startedAt) / 1000);
     return true;
   }
 
@@ -182,5 +193,6 @@ export class RedisStreamsConsumer {
       reason instanceof Error ? reason.message : String(reason),
     );
     await redis.xack(delivery.stream, group, delivery.messageId);
+    this.metrics.record('dead_letter', { group, stream: delivery.stream });
   }
 }

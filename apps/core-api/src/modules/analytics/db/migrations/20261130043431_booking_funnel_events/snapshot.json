@@ -1,0 +1,370 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3b8b680b-a9f3-4194-a5e6-8e677d4d2841",
+  "prevIds": [
+    "cb2d4950-ca41-4be4-8b20-b01540a61dc9"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "analytics",
+        "booking_funnel_events"
+      ],
+      "writes": [
+        "s|tbl|analytics.booking_funnel_events",
+        "n|tbl|analytics.booking_funnel_events",
+        "e|tbl|analytics.booking_funnel_events",
+        "n|rel|analytics.booking_funnel_events",
+        "n|type|analytics.booking_funnel_events",
+        "n|rel|analytics.booking_funnel_events_pkey"
+      ],
+      "reads": [
+        "n|sch|analytics"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "booking_funnel_events",
+        "idx_booking_funnel_events_occurred"
+      ],
+      "writes": [
+        "s|idx|analytics.idx_booking_funnel_events_occurred",
+        "n|idx|analytics.idx_booking_funnel_events_occurred",
+        "e|idx|analytics.idx_booking_funnel_events_occurred",
+        "n|rel|analytics.idx_booking_funnel_events_occurred"
+      ],
+      "reads": [
+        "n|tbl|analytics.booking_funnel_events",
+        "n|sch|analytics",
+        "n|col|analytics.booking_funnel_events.occurred_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "booking_funnel_events",
+        "idx_booking_funnel_events_post_occurred"
+      ],
+      "writes": [
+        "s|idx|analytics.idx_booking_funnel_events_post_occurred",
+        "n|idx|analytics.idx_booking_funnel_events_post_occurred",
+        "e|idx|analytics.idx_booking_funnel_events_post_occurred",
+        "n|rel|analytics.idx_booking_funnel_events_post_occurred"
+      ],
+      "reads": [
+        "n|tbl|analytics.booking_funnel_events",
+        "n|sch|analytics",
+        "n|col|analytics.booking_funnel_events.post_id",
+        "n|col|analytics.booking_funnel_events.occurred_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "booking_funnel_events",
+        "idx_booking_funnel_events_order"
+      ],
+      "writes": [
+        "s|idx|analytics.idx_booking_funnel_events_order",
+        "n|idx|analytics.idx_booking_funnel_events_order",
+        "e|idx|analytics.idx_booking_funnel_events_order",
+        "n|rel|analytics.idx_booking_funnel_events_order"
+      ],
+      "reads": [
+        "n|tbl|analytics.booking_funnel_events",
+        "n|sch|analytics",
+        "n|col|analytics.booking_funnel_events.order_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "name": "booking_funnel_events",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "stage",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "occurred_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "post_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "actor_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "hotel_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "order_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "surface",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "idx_booking_funnel_events_occurred",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "idx_booking_funnel_events_post_occurred",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "post_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurred_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "idx_booking_funnel_events_order",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "booking_funnel_events_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

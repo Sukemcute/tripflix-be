@@ -1449,6 +1449,375 @@
         ]
       }
     },
+    "/api/admin/email-updates": {
+      "get": {
+        "operationId": "AdminEmailUpdateController_getWorkspace",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateWorkspaceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/history/{id}/preview": {
+      "get": {
+        "operationId": "AdminEmailUpdateController_getPublicationPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdatePublicationPreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/images": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_uploadImage",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadEmailImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailImageUrlDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/draft": {
+      "put": {
+        "operationId": "AdminEmailUpdateController_saveDraft",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEmailUpdateDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateDraftDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/preview": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailUpdateInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdatePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/test": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_sendTest",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailUpdateInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateAcceptedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/publish": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_publish",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishEmailUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdatePublicationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/email-update-images/{id}": {
+      "get": {
+        "operationId": "EmailUpdateImagesController_getImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "email-update-images"
+        ]
+      }
+    },
+    "/api/auth/me/email-updates": {
+      "get": {
+        "operationId": "EmailUpdateSubscriptionController_getSubscription",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateSubscriptionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      },
+      "put": {
+        "operationId": "EmailUpdateSubscriptionController_setSubscription",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailUpdateSubscriptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateSubscriptionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
     "/api/v1/users/search": {
       "get": {
         "operationId": "UserSearchController_search",
@@ -7950,6 +8319,49 @@
         ]
       }
     },
+    "/api/analytics/observability/pipeline": {
+      "get": {
+        "description": "Trạng thái đọc thẳng Redis (cache 10 giây). Số đã xử lý, lỗi lấy từ Prometheus trong khoảng range.",
+        "operationId": "ObservabilityController_getPipeline",
+        "parameters": [
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "15m",
+                "1h",
+                "6h",
+                "24h"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineHealthDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sức khoẻ dây chuyền sự kiện: lag, pending, consumer còn chạy theo group, dead-letter, số đã xử lý (TF122)",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/api/analytics/observability/traces": {
       "get": {
         "operationId": "ObservabilityController_listTraces",
@@ -8536,6 +8948,56 @@
           }
         ],
         "summary": "Chi tiết một lượt chat: các bước gọi LLM với model, token, chi phí, thời gian",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/booking-funnel": {
+      "get": {
+        "description": "Ngày theo giờ Việt Nam, gồm cả from và to. Mặc định 7 ngày tới hôm nay, tối đa 90 ngày. Các bước đếm trong cùng khoảng, không theo dõi từng người qua các bước; tỉ lệ tính theo số người.",
+        "operationId": "BookingFunnelController_overview",
+        "parameters": [
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-29",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-23",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingFunnelResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ngày sai dạng, from sau to hoặc quá 90 ngày"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Phễu Reels → bấm Đặt → đơn đã trả: số lượt, số người, tỉ lệ chuyển, theo ngày và top bài",
         "tags": [
           "analytics"
         ]
@@ -9513,6 +9975,308 @@
         },
         "required": [
           "modules"
+        ]
+      },
+      "EmailUpdateTemplate": {
+        "type": "string",
+        "enum": [
+          "feature",
+          "maintenance",
+          "custom"
+        ]
+      },
+      "EmailUpdateContentDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "heading": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "bodyFormat": {
+            "type": "string",
+            "enum": [
+              "markdown"
+            ]
+          },
+          "textColor": {
+            "type": "string",
+            "example": "#18242B"
+          },
+          "accentColor": {
+            "type": "string",
+            "example": "#BC331E"
+          },
+          "buttonTextColor": {
+            "type": "string",
+            "example": "#FFFFFF"
+          },
+          "buttonLabel": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "buttonUrl": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "customMarkdown": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "customHtml": {
+            "type": "string",
+            "maxLength": 12000,
+            "deprecated": true
+          }
+        },
+        "required": [
+          "subject",
+          "heading",
+          "body",
+          "textColor",
+          "accentColor",
+          "buttonTextColor",
+          "buttonLabel",
+          "buttonUrl"
+        ]
+      },
+      "EmailUpdateDraftDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailUpdateContentDto"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isPublished": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template",
+          "content",
+          "version",
+          "isPublished"
+        ]
+      },
+      "EmailUpdatePublicationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "publishedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "template",
+          "subject",
+          "publishedBy",
+          "recipientCount",
+          "publishedAt"
+        ]
+      },
+      "EmailUpdateWorkspaceDto": {
+        "type": "object",
+        "properties": {
+          "drafts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailUpdateDraftDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailUpdatePublicationDto"
+            }
+          }
+        },
+        "required": [
+          "drafts",
+          "history"
+        ]
+      },
+      "EmailUpdatePublicationPreviewDto": {
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "isReconstructed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "html",
+          "subject",
+          "isReconstructed"
+        ]
+      },
+      "UploadEmailImageDto": {
+        "type": "object",
+        "properties": {
+          "base64": {
+            "type": "string",
+            "format": "byte",
+            "maxLength": 88000
+          }
+        },
+        "required": [
+          "base64"
+        ]
+      },
+      "EmailImageUrlDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "SaveEmailUpdateDraftDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailUpdateContentDto"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "template",
+          "content",
+          "expectedVersion"
+        ]
+      },
+      "EmailUpdateInputDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailUpdateContentDto"
+          }
+        },
+        "required": [
+          "template",
+          "content"
+        ]
+      },
+      "EmailUpdatePreviewDto": {
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "html",
+          "subject"
+        ]
+      },
+      "EmailUpdateAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
+      "PublishEmailUpdateDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "template",
+          "version"
+        ]
+      },
+      "EmailUpdateSubscriptionDto": {
+        "type": "object",
+        "properties": {
+          "isSubscribed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isSubscribed"
         ]
       },
       "UserSearchItemDto": {
@@ -19181,6 +19945,218 @@
           "routes"
         ]
       },
+      "PipelineGroupDto": {
+        "type": "object",
+        "properties": {
+          "stream": {
+            "type": "string",
+            "example": "stream:core.content"
+          },
+          "group": {
+            "type": "string",
+            "example": "core-analytics"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "lagging",
+              "stalled",
+              "idle"
+            ],
+            "description": "ok; lagging: tồn từ 100 sự kiện; stalled: còn việc mà không consumer nào chạy; idle: không consumer, không việc"
+          },
+          "lag": {
+            "type": "number",
+            "nullable": true,
+            "description": "Sự kiện chưa đọc; null khi Redis không tính được"
+          },
+          "pending": {
+            "type": "number",
+            "description": "Đã đọc, chưa xử lý xong"
+          },
+          "activeConsumers": {
+            "type": "number",
+            "description": "Consumer gọi Redis trong 60 giây qua, hoặc đang giữ việc dưới 15 phút"
+          },
+          "totalConsumers": {
+            "type": "number"
+          },
+          "lastDeliveredAgoMs": {
+            "type": "number",
+            "nullable": true,
+            "description": "Mili giây từ sự kiện cuối cùng group nhận"
+          }
+        },
+        "required": [
+          "stream",
+          "group",
+          "status",
+          "lag",
+          "pending",
+          "activeConsumers",
+          "totalConsumers",
+          "lastDeliveredAgoMs"
+        ]
+      },
+      "DeadLetterEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number",
+            "description": "Thời điểm vào dead-letter (ms)"
+          },
+          "group": {
+            "type": "string",
+            "nullable": true
+          },
+          "stream": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true,
+            "description": "Loại sự kiện; không trả payload"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "group",
+          "stream",
+          "type",
+          "reason"
+        ]
+      },
+      "DeadLetterDto": {
+        "type": "object",
+        "properties": {
+          "length": {
+            "type": "number"
+          },
+          "byGroup": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Đếm theo group trong 500 bản ghi mới nhất"
+          },
+          "recent": {
+            "description": "10 bản ghi mới nhất",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeadLetterEntryDto"
+            }
+          }
+        },
+        "required": [
+          "length",
+          "byGroup",
+          "recent"
+        ]
+      },
+      "PipelineThroughputDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "processed": {
+            "type": "number",
+            "description": "Xử lý xong trong khoảng"
+          },
+          "retried": {
+            "type": "number",
+            "description": "Lỗi, sẽ giao lại"
+          },
+          "deadLettered": {
+            "type": "number",
+            "description": "Chuyển vào dead-letter"
+          },
+          "p95Ms": {
+            "type": "number",
+            "nullable": true,
+            "description": "p95 thời gian xử lý một sự kiện (5 phút gần nhất)"
+          }
+        },
+        "required": [
+          "group",
+          "processed",
+          "retried",
+          "deadLettered",
+          "p95Ms"
+        ]
+      },
+      "PipelineHealthDto": {
+        "type": "object",
+        "properties": {
+          "readAt": {
+            "type": "number",
+            "description": "Lúc đọc Redis (ms)"
+          },
+          "range": {
+            "type": "string",
+            "enum": [
+              "15m",
+              "1h",
+              "6h",
+              "24h"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "lagging",
+              "stalled",
+              "idle"
+            ],
+            "description": "Trạng thái xấu nhất trong các group"
+          },
+          "groups": {
+            "description": "Group tệ nhất trước",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineGroupDto"
+            }
+          },
+          "deadLetter": {
+            "$ref": "#/components/schemas/DeadLetterDto"
+          },
+          "metricsSource": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable",
+              "not_configured"
+            ]
+          },
+          "throughput": {
+            "description": "Từ Prometheus; rỗng khi chưa cấu hình",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineThroughputDto"
+            }
+          }
+        },
+        "required": [
+          "readAt",
+          "range",
+          "status",
+          "groups",
+          "deadLetter",
+          "metricsSource",
+          "throughput"
+        ]
+      },
       "TraceSummaryDto": {
         "type": "object",
         "properties": {
@@ -20063,6 +21039,202 @@
         "required": [
           "trace",
           "steps"
+        ]
+      },
+      "FunnelStageCountDto": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "number",
+            "example": 640,
+            "description": "Số lượt"
+          },
+          "people": {
+            "type": "number",
+            "example": 210,
+            "description": "Số người khác nhau (đã đăng nhập theo tài khoản, khách theo mã thiết bị)"
+          }
+        },
+        "required": [
+          "events",
+          "people"
+        ]
+      },
+      "FunnelTotalsDto": {
+        "type": "object",
+        "properties": {
+          "views": {
+            "description": "Xem đủ điều kiện (từ 15 giây hoặc nửa video)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FunnelStageCountDto"
+              }
+            ]
+          },
+          "clicks": {
+            "description": "Bấm \"Đặt\" trên lộ trình gắn bài",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FunnelStageCountDto"
+              }
+            ]
+          },
+          "orders": {
+            "description": "Đơn đã trả có nguồn là bài, trừ đơn đã huỷ",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FunnelStageCountDto"
+              }
+            ]
+          },
+          "revenue": {
+            "type": "number",
+            "example": 12400000,
+            "description": "Tổng tiền các đơn trên (VND)"
+          },
+          "postsWithClicks": {
+            "type": "number",
+            "example": 14,
+            "description": "Số bài có ít nhất một lượt bấm Đặt"
+          }
+        },
+        "required": [
+          "views",
+          "clicks",
+          "orders",
+          "revenue",
+          "postsWithClicks"
+        ]
+      },
+      "FunnelRatesDto": {
+        "type": "object",
+        "properties": {
+          "viewToClick": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.12,
+            "description": "Người bấm Đặt / người xem"
+          },
+          "clickToOrder": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.2,
+            "description": "Người có đơn / người bấm Đặt"
+          },
+          "viewToOrder": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.024,
+            "description": "Người có đơn / người xem"
+          }
+        },
+        "required": [
+          "viewToClick",
+          "clickToOrder",
+          "viewToOrder"
+        ]
+      },
+      "FunnelDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-11-29",
+            "description": "Ngày giờ Việt Nam"
+          },
+          "views": {
+            "type": "number"
+          },
+          "clicks": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "views",
+          "clicks",
+          "orders"
+        ]
+      },
+      "FunnelPostDto": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "description": "Mã bài"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tiêu đề; null khi bài đã xoá hoặc không còn công khai"
+          },
+          "views": {
+            "type": "number"
+          },
+          "clicks": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "revenue": {
+            "type": "number",
+            "description": "VND"
+          }
+        },
+        "required": [
+          "postId",
+          "title",
+          "views",
+          "clicks",
+          "orders",
+          "revenue"
+        ]
+      },
+      "BookingFunnelResponseDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-11-22T17:00:00.000Z",
+            "description": "Đầu khoảng (gồm)"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-11-29T17:00:00.000Z",
+            "description": "Cuối khoảng (không gồm)"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FunnelTotalsDto"
+          },
+          "rates": {
+            "$ref": "#/components/schemas/FunnelRatesDto"
+          },
+          "daily": {
+            "description": "Chỉ có ngày có số liệu; FE tự điền ngày trống",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelDayDto"
+            }
+          },
+          "topPosts": {
+            "description": "Tối đa 10 bài có đơn, rồi lượt bấm Đặt nhiều nhất",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelPostDto"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "totals",
+          "rates",
+          "daily",
+          "topPosts"
         ]
       }
     }

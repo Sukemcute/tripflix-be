@@ -9,9 +9,13 @@ import { TtlCache } from '../application/ttl-cache.js';
 import type { HotelDetail } from '../application/hotel-detail.use-cases.js';
 import { isDatabaseUnavailable } from './database-unavailable.js';
 import { AdmissionLane } from '../../platform/admission-lane.decorator.js';
+import { CommerceCacheInvalidator } from '../application/cache-invalidator.js';
+import { TODAY, type Today } from '../application/ports.js';
+import { availabilityTtlMs } from '../domain/cache-ttl.js';
 
 /**
- * Trang khách sạn đọc nhiều, ít đổi: giữ 10 giây. Database lỗi thì trả bản tốt gần nhất (cũ tối đa 30 phút)
+ * Trang khách sạn đọc nhiều, ít đổi: hạn sống theo độ nóng của ngày nhận phòng (cache-ttl.ts), admin sửa lịch thì bỏ
+ * ngay. Database lỗi thì trả bản tốt gần nhất (cũ tối đa 30 phút)
  * thay vì báo lỗi; giữ chỗ vẫn kiểm tồn kho thật nên giá, phòng hiển thị cũ không làm bán sai.
  */
 const HOTEL_DETAIL_TTL_MS = 10_000;
@@ -27,7 +31,11 @@ export class HotelsController {
   constructor(
     @Inject(HotelDetailUseCases) private readonly hotels: HotelDetailUseCases,
     @Inject(ReviewUseCases) private readonly reviews: ReviewUseCases,
-  ) {}
+    @Inject(TODAY) private readonly today: Today,
+    @Inject(CommerceCacheInvalidator) invalidator: CommerceCacheInvalidator,
+  ) {
+    invalidator.registerCache('hotels.detail', () => this.detailCache.clear());
+  }
 
   private readonly detailCache = new TtlCache<HotelDetail>({
     ttlMs: HOTEL_DETAIL_TTL_MS,
@@ -42,7 +50,8 @@ export class HotelsController {
   @ApiOkResponse({ type: HotelDetailDto })
   @ApiNotFoundResponse({ description: 'Không có khách sạn này' })
   getHotel(@Param('slug') slug: string, @Query(new ZodQuery(HotelDetailQuerySchema)) query: HotelDetailQueryDto & z.infer<typeof HotelDetailQuerySchema>) {
-    return this.detailCache.get(JSON.stringify([slug, query]), () => this.hotels.getHotelDetail(slug, query));
+    // Không truyền checkIn thì trang mặc định hôm nay: nóng.
+    return this.detailCache.get(JSON.stringify([slug, query]), () => this.hotels.getHotelDetail(slug, query), availabilityTtlMs(query.checkIn, this.today()));
   }
 
   @Get(':slug/reviews')

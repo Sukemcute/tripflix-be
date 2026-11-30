@@ -98,4 +98,35 @@ describe('TtlCache', () => {
     now = 3_000;
     expect(await cache.get('k', () => Promise.reject(new Error('db')))).toBe(9);
   });
+
+  it('truyền hạn sống riêng thì mục đó dùng hạn riêng', async () => {
+    let now = 0;
+    const cache = new TtlCache<number>({ ttlMs: 1_000, maxEntries: 10, now: () => now });
+    let calls = 0;
+    const load = async () => ++calls;
+    expect(await cache.get('xa', load, 60_000)).toBe(1);
+    now = 59_999;
+    expect(await cache.get('xa', load, 60_000)).toBe(1);
+    now = 60_000;
+    expect(await cache.get('xa', load, 60_000)).toBe(2);
+  });
+
+  it('clear bỏ mục còn hạn: lần đọc sau gọi lại nguồn', async () => {
+    const cache = new TtlCache<number>({ ttlMs: 60_000, maxEntries: 10, now: () => 0 });
+    let calls = 0;
+    const load = async () => ++calls;
+    await cache.get('k', load);
+    cache.clear();
+    expect(cache.size).toBe(0);
+    expect(await cache.get('k', load)).toBe(2);
+  });
+
+  it('clear vẫn giữ bản tốt gần nhất cho lúc nguồn lỗi', async () => {
+    let now = 0;
+    const cache = new TtlCache<number>({ ttlMs: 1_000, maxEntries: 10, staleMs: 5_000, canServeStale: () => true, now: () => now });
+    await cache.get('k', async () => 7);
+    cache.clear();
+    now = 100;
+    expect(await cache.get('k', () => Promise.reject(new Error('db')))).toBe(7);
+  });
 });

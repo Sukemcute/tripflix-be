@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { createDb, type Db } from '@tripflix/db';
 import { deletePublishedBefore } from '@tripflix/outbox';
+import { lt } from 'drizzle-orm';
 import type { CoreEnv } from '../../../../platform/env.js';
 import { CORE_ENV, DB_POOLS, type DbPools } from '../../../../platform/tokens.js';
-import { accessOutboxEvents } from '../../db/schema/index.js';
+import { accessIdempotencyKeys, accessOutboxEvents } from '../../db/schema/index.js';
 import {
   ACCESS_STORE,
   CLOCK,
@@ -85,15 +86,17 @@ export class AccessCleanupJob implements OnApplicationBootstrap, OnApplicationSh
 
   private async runOnce(db: Db): Promise<void> {
     try {
+      const now = this.now();
       const result = await runAccessCleanup({
         sessions: this.store.sessions,
         passwordResets: this.store.passwordResets,
         emailVerifications: this.store.emailVerifications,
         registrationChallenges: this.store.registrationChallenges,
         db,
-        now: this.now(),
+        now,
       });
-      this.logger.log(result, 'Đã dọn phiên, token đặt lại mật khẩu, link xác thực email hết hạn và sự kiện access đã gửi quá 7 ngày');
+      const expiredWriteKeys = await db.delete(accessIdempotencyKeys).where(lt(accessIdempotencyKeys.expiresAt, now));
+      this.logger.log({ ...result, expiredWriteKeys: expiredWriteKeys.rowCount }, 'Đã dọn phiên, token đặt lại mật khẩu, link xác thực email hết hạn và sự kiện access đã gửi quá 7 ngày');
     } catch (err) {
       this.logger.error({ err }, 'Dọn dữ liệu access lỗi, sẽ thử lại ở lượt sau');
     }

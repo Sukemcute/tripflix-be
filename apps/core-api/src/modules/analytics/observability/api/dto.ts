@@ -92,3 +92,56 @@ export class TraceDetailDto {
   @ApiProperty() traceId!: string;
   @ApiProperty({ type: [TelemetrySpanDto] }) spans!: TelemetrySpanDto[];
 }
+
+export const PipelineQuerySchema = z.object({ range: z.enum(['15m', '1h', '6h', '24h']).default('1h') });
+export type PipelineQuery = z.infer<typeof PipelineQuerySchema>;
+const PIPELINE_STATUS_VALUES = ['ok', 'lagging', 'stalled', 'idle'];
+
+export class PipelineGroupDto {
+  @ApiProperty({ example: 'stream:core.content' }) stream!: string;
+  @ApiProperty({ example: 'core-analytics' }) group!: string;
+  @ApiProperty({
+    enum: PIPELINE_STATUS_VALUES,
+    description: 'ok; lagging: tồn từ 100 sự kiện; stalled: còn việc mà không consumer nào chạy; idle: không consumer, không việc',
+  })
+  status!: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'Sự kiện chưa đọc; null khi Redis không tính được' }) lag!: number | null;
+  @ApiProperty({ description: 'Đã đọc, chưa xử lý xong' }) pending!: number;
+  @ApiProperty({ description: 'Consumer gọi Redis trong 60 giây qua, hoặc đang giữ việc dưới 15 phút' }) activeConsumers!: number;
+  @ApiProperty() totalConsumers!: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'Mili giây từ sự kiện cuối cùng group nhận' }) lastDeliveredAgoMs!: number | null;
+}
+export class DeadLetterEntryDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ description: 'Thời điểm vào dead-letter (ms)' }) at!: number;
+  @ApiProperty({ type: String, nullable: true }) group!: string | null;
+  @ApiProperty({ type: String, nullable: true }) stream!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Loại sự kiện; không trả payload' }) type!: string | null;
+  @ApiProperty({ type: String, nullable: true }) reason!: string | null;
+}
+export class DeadLetterDto {
+  @ApiProperty() length!: number;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'number' },
+    description: 'Đếm theo group trong 500 bản ghi mới nhất',
+  })
+  byGroup!: Record<string, number>;
+  @ApiProperty({ type: [DeadLetterEntryDto], description: '10 bản ghi mới nhất' }) recent!: DeadLetterEntryDto[];
+}
+export class PipelineThroughputDto {
+  @ApiProperty() group!: string;
+  @ApiProperty({ description: 'Xử lý xong trong khoảng' }) processed!: number;
+  @ApiProperty({ description: 'Lỗi, sẽ giao lại' }) retried!: number;
+  @ApiProperty({ description: 'Chuyển vào dead-letter' }) deadLettered!: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'p95 thời gian xử lý một sự kiện (5 phút gần nhất)' }) p95Ms!: number | null;
+}
+export class PipelineHealthDto {
+  @ApiProperty({ description: 'Lúc đọc Redis (ms)' }) readAt!: number;
+  @ApiProperty({ enum: ['15m', '1h', '6h', '24h'] }) range!: string;
+  @ApiProperty({ enum: PIPELINE_STATUS_VALUES, description: 'Trạng thái xấu nhất trong các group' }) status!: string;
+  @ApiProperty({ type: [PipelineGroupDto], description: 'Group tệ nhất trước' }) groups!: PipelineGroupDto[];
+  @ApiProperty({ type: DeadLetterDto }) deadLetter!: DeadLetterDto;
+  @ApiProperty({ enum: ['ready', 'unavailable', 'not_configured'] }) metricsSource!: string;
+  @ApiProperty({ type: [PipelineThroughputDto], description: 'Từ Prometheus; rỗng khi chưa cấu hình' }) throughput!: PipelineThroughputDto[];
+}

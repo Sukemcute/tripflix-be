@@ -21,6 +21,7 @@
     "test:int": "vitest run --config vitest.int.config.ts"
   },
   "dependencies": {
+    "@opentelemetry/api": "catalog:",
     "@tripflix/contracts": "workspace:*",
     "ioredis": "catalog:"
   },

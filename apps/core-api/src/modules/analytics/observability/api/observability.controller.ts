@@ -1,10 +1,13 @@
 import { BadRequestException, Controller, Get, Header, Inject, Param, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles } from '@tripflix/auth';
 import { ObservabilityService } from '../application/observability.service.js';
+import { PipelineHealthService } from '../application/pipeline-health.service.js';
 import {
   ObservabilityDto,
   OverviewQuerySchema,
+  PipelineHealthDto,
+  PipelineQuerySchema,
   TRAFFIC_AUDIENCES,
   TraceDetailDto,
   TraceListDto,
@@ -16,7 +19,10 @@ import {
 @Roles('superadmin')
 @Controller('analytics/observability')
 export class ObservabilityController {
-  constructor(@Inject(ObservabilityService) private readonly service: ObservabilityService) {}
+  constructor(
+    @Inject(ObservabilityService) private readonly service: ObservabilityService,
+    @Inject(PipelineHealthService) private readonly pipeline: PipelineHealthService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -28,6 +34,20 @@ export class ObservabilityController {
     const query = OverviewQuerySchema.safeParse(raw);
     if (!query.success) throw new BadRequestException('Bộ lọc số liệu không hợp lệ');
     return this.service.getOverview(query.data);
+  }
+
+  @Get('pipeline')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Sức khoẻ dây chuyền sự kiện: lag, pending, consumer còn chạy theo group, dead-letter, số đã xử lý (TF122)',
+    description: 'Trạng thái đọc thẳng Redis (cache 10 giây). Số đã xử lý, lỗi lấy từ Prometheus trong khoảng range.',
+  })
+  @ApiQuery({ name: 'range', required: false, enum: ['15m', '1h', '6h', '24h'] })
+  @ApiOkResponse({ type: PipelineHealthDto })
+  getPipeline(@Query() raw: unknown): Promise<PipelineHealthDto> {
+    const query = PipelineQuerySchema.safeParse(raw);
+    if (!query.success) throw new BadRequestException('Khoảng thời gian không hợp lệ');
+    return this.pipeline.getReport(query.data);
   }
 
   @Get('traces')

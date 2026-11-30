@@ -8,6 +8,7 @@ import type { CoreEnv } from '../../../../platform/env.js';
 import { CORE_ENV, REDIS } from '../../../../platform/tokens.js';
 import { AiUsageUseCases } from '../application/ai-usage.use-cases.js';
 import { UserActivityUseCases } from '../../user-activity/application/user-activity.use-cases.js';
+import { BookingFunnelUseCases } from '../../booking-funnel/application/booking-funnel.use-cases.js';
 
 const RETRY_START_MS = 5_000;
 
@@ -31,6 +32,7 @@ export class AiUsageConsumer implements OnApplicationBootstrap, OnApplicationShu
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(AiUsageUseCases) private readonly usage: AiUsageUseCases,
     @Inject(UserActivityUseCases) private readonly activity: UserActivityUseCases,
+    @Inject(BookingFunnelUseCases) private readonly funnel: BookingFunnelUseCases,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -42,7 +44,8 @@ export class AiUsageConsumer implements OnApplicationBootstrap, OnApplicationShu
       group: 'core-analytics',
       consumer: hostname(),
       // TF177: cùng group, thêm stream content và app-events để gom hành vi; đừng tạo consumer thứ hai.
-      streams: [STREAMS.ai, STREAMS.content, STREAMS.appEvents],
+      // TF122: thêm commerce để nối đơn đã trả vào phễu Reels → bấm Đặt. Group mới trên stream đọc từ đầu nên nạp cả đơn cũ.
+      streams: [STREAMS.ai, STREAMS.content, STREAMS.appEvents, STREAMS.commerce],
       handler: (event) => this.handle(event),
       onError: (err, delivery) => this.logger.error({ err, ...delivery }, 'Ghi chi phí AI lỗi, sẽ thử lại'),
     });
@@ -56,12 +59,19 @@ export class AiUsageConsumer implements OnApplicationBootstrap, OnApplicationShu
   }
 
   async handle(event: EventEnvelope): Promise<void> {
-    try {
-      await this.usage.record(event);
-      await this.activity.record(event);
-    } catch (err) {
-      if (!(err instanceof ZodError)) throw err;
-      this.logger.warn({ eventId: event.eventId, issues: err.issues.length }, 'Sự kiện sai hợp đồng, bỏ qua');
+    // Mỗi phần ghi riêng: sự kiện sai hợp đồng với một phần không làm phần khác mất dòng.
+    // Lỗi database thì ném ngay để không XACK; giao lại an toàn vì mọi phần ghi theo eventId.
+    for (const record of [
+      () => this.usage.record(event),
+      () => this.activity.record(event),
+      () => this.funnel.record(event),
+    ]) {
+      try {
+        await record();
+      } catch (err) {
+        if (!(err instanceof ZodError)) throw err;
+        this.logger.warn({ eventId: event.eventId, type: event.type, issues: err.issues.length }, 'Sự kiện sai hợp đồng, bỏ qua');
+      }
     }
   }
 
@@ -71,7 +81,7 @@ export class AiUsageConsumer implements OnApplicationBootstrap, OnApplicationShu
     while (!this.isStopping && this.consumer) {
       try {
         await this.consumer.start();
-        this.logger.log(`Đã bật consumer group core-analytics (${STREAMS.ai})`);
+        this.logger.log('Đã bật consumer group core-analytics (stream ai, content, app-events, commerce)');
         return;
       } catch (err) {
         this.logger.error({ err }, 'Chưa bật được consumer core-analytics, thử lại sau 5 giây');

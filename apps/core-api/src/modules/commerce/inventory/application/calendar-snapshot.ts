@@ -136,6 +136,15 @@ export class CalendarSnapshot implements ReadCalendar, OnModuleInit, OnModuleDes
     return this.refreshing;
   }
 
+  /**
+   * Nạp lại ngay sau một lần ghi đã commit (admin sửa lịch). Lượt đang chạy có thể đã đọc trước lúc commit nên không dùng
+   * chung: chờ nó xong rồi chạy thêm một lượt.
+   */
+  async refreshNow(): Promise<void> {
+    await this.refreshing;
+    await this.refresh();
+  }
+
   private async load(): Promise<void> {
     const from = this.options.today();
     const source = this.options.source;

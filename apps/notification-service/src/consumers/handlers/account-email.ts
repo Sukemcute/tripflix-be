@@ -5,6 +5,8 @@ import {
   AccessRegistrationCodeRequestedV1Schema,
   AccessSessionReuseDetectedV1Schema,
   AccessUserWelcomeEmailRequestedV1Schema,
+  EMAIL_UPDATE_REQUESTED,
+  EmailUpdateRequestedV1Schema,
 } from '@tripflix/contracts';
 import { buildEmailVerificationEmail } from '../../outapp/email-verification.email.js';
 import { buildExistingAccountEmail } from '../../outapp/existing-account.email.js';
@@ -24,6 +26,9 @@ export function createAccountEmailHandlers(mailer: Mailer, webAppUrl: string): R
   }
 
   return {
+    [`${EMAIL_UPDATE_REQUESTED}.v1`]: send(EmailUpdateRequestedV1Schema, ({ email, ...message }) => ({
+      to: email, ...message,
+    })),
     'access.password_reset_requested.v1': send(AccessPasswordResetRequestedV1Schema, buildPasswordResetEmail),
     'access.registration_code_requested.v1': send(AccessRegistrationCodeRequestedV1Schema, buildRegistrationCodeEmail),
     'access.registration_attempted_existing.v1': send(AccessRegistrationAttemptedExistingV1Schema, (payload) =>

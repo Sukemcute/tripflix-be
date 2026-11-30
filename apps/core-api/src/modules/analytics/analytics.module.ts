@@ -12,7 +12,10 @@ import { DrizzleUserActivityStore } from './user-activity/infra/drizzle-user-act
 import { UserActivityRetentionJob } from './user-activity/jobs/user-activity-retention.job.js';
 import { ObservabilityController } from './observability/api/observability.controller.js';
 import { ObservabilityService, TELEMETRY_ENV } from './observability/application/observability.service.js';
+import { PipelineHealthService } from './observability/application/pipeline-health.service.js';
 import { TelemetryEnvSchema } from './observability/infra/telemetry-store.js';
+import { BOOKING_FUNNEL_STORE, BookingFunnelUseCases } from './booking-funnel/application/booking-funnel.use-cases.js';
+import { DrizzleBookingFunnelStore } from './booking-funnel/infra/drizzle-booking-funnel.store.js';
 
 /**
  * Module analytics. Chủ: Trang (backup Thành). Xem README.md cùng thư mục.
@@ -36,13 +39,20 @@ import { TelemetryEnvSchema } from './observability/infra/telemetry-store.js';
       inject: [DB_POOLS],
       useFactory: (pools: DbPools) => new DrizzleUserActivityStore(createDb(pools.analytics)),
     },
+    {
+      provide: BOOKING_FUNNEL_STORE,
+      inject: [DB_POOLS],
+      useFactory: (pools: DbPools) => new DrizzleBookingFunnelStore(createDb(pools.analytics)),
+    },
     AiUsageUseCases,
     UserActivityUseCases,
+    BookingFunnelUseCases,
     UserActivityRetentionJob,
     AiUsageConsumer,
     ObservabilityService,
+    PipelineHealthService,
     { provide: TELEMETRY_ENV, useFactory: () => TelemetryEnvSchema.parse(process.env) },
   ],
-  exports: [USER_ACTIVITY_STORE, AI_INSIGHTS_STORE],
+  exports: [USER_ACTIVITY_STORE, AI_INSIGHTS_STORE, BOOKING_FUNNEL_STORE],
 })
 export class AnalyticsModule {}
