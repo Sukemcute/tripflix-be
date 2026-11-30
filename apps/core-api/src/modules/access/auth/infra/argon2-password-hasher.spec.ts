@@ -1,5 +1,5 @@
 import { Argon2PasswordHasher } from './argon2-password-hasher.js';
-import { ConcurrencyLimiter } from './concurrency-limiter.js';
+import { ConcurrencyLimiter } from '../application/concurrency-limiter.js';
 
 // Độ khó nhỏ cho nhanh; tỉ lệ cũ/mới giống production (mới nhẹ hơn cũ).
 const NEW_COST = { memoryCost: 4096, timeCost: 1 };
