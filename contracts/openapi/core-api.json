@@ -1449,6 +1449,340 @@
         ]
       }
     },
+    "/api/admin/email-updates": {
+      "get": {
+        "operationId": "AdminEmailUpdateController_getWorkspace",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateWorkspaceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/images": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_uploadImage",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadEmailImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailImageUrlDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/draft": {
+      "put": {
+        "operationId": "AdminEmailUpdateController_saveDraft",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEmailUpdateDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateDraftDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/preview": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailUpdateInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdatePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/test": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_sendTest",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailUpdateInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateAcceptedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/admin/email-updates/publish": {
+      "post": {
+        "operationId": "AdminEmailUpdateController_publish",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishEmailUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdatePublicationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
+    "/api/email-update-images/{id}": {
+      "get": {
+        "operationId": "EmailUpdateImagesController_getImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "email-update-images"
+        ]
+      }
+    },
+    "/api/auth/me/email-updates": {
+      "get": {
+        "operationId": "EmailUpdateSubscriptionController_getSubscription",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateSubscriptionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      },
+      "put": {
+        "operationId": "EmailUpdateSubscriptionController_setSubscription",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailUpdateSubscriptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdateSubscriptionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "email-updates"
+        ]
+      }
+    },
     "/api/v1/users/search": {
       "get": {
         "operationId": "UserSearchController_search",
@@ -9513,6 +9847,289 @@
         },
         "required": [
           "modules"
+        ]
+      },
+      "EmailUpdateTemplate": {
+        "type": "string",
+        "enum": [
+          "feature",
+          "maintenance",
+          "custom"
+        ]
+      },
+      "EmailUpdateContentDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "heading": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "bodyFormat": {
+            "type": "string",
+            "enum": [
+              "markdown"
+            ]
+          },
+          "textColor": {
+            "type": "string",
+            "example": "#18242B"
+          },
+          "accentColor": {
+            "type": "string",
+            "example": "#BC331E"
+          },
+          "buttonTextColor": {
+            "type": "string",
+            "example": "#FFFFFF"
+          },
+          "buttonLabel": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "buttonUrl": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "customMarkdown": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "customHtml": {
+            "type": "string",
+            "maxLength": 12000,
+            "deprecated": true
+          }
+        },
+        "required": [
+          "subject",
+          "heading",
+          "body",
+          "textColor",
+          "accentColor",
+          "buttonTextColor",
+          "buttonLabel",
+          "buttonUrl"
+        ]
+      },
+      "EmailUpdateDraftDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailUpdateContentDto"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isPublished": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template",
+          "content",
+          "version",
+          "isPublished"
+        ]
+      },
+      "EmailUpdatePublicationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "publishedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "template",
+          "subject",
+          "publishedBy",
+          "recipientCount",
+          "publishedAt"
+        ]
+      },
+      "EmailUpdateWorkspaceDto": {
+        "type": "object",
+        "properties": {
+          "drafts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailUpdateDraftDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailUpdatePublicationDto"
+            }
+          }
+        },
+        "required": [
+          "drafts",
+          "history"
+        ]
+      },
+      "UploadEmailImageDto": {
+        "type": "object",
+        "properties": {
+          "base64": {
+            "type": "string",
+            "format": "byte",
+            "maxLength": 88000
+          }
+        },
+        "required": [
+          "base64"
+        ]
+      },
+      "EmailImageUrlDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "SaveEmailUpdateDraftDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailUpdateContentDto"
+          },
+          "expectedVersion": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "template",
+          "content",
+          "expectedVersion"
+        ]
+      },
+      "EmailUpdateInputDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/EmailUpdateContentDto"
+          }
+        },
+        "required": [
+          "template",
+          "content"
+        ]
+      },
+      "EmailUpdatePreviewDto": {
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "html",
+          "subject"
+        ]
+      },
+      "EmailUpdateAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
+      "PublishEmailUpdateDto": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailUpdateTemplate"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "template",
+          "version"
+        ]
+      },
+      "EmailUpdateSubscriptionDto": {
+        "type": "object",
+        "properties": {
+          "isSubscribed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isSubscribed"
         ]
       },
       "UserSearchItemDto": {
