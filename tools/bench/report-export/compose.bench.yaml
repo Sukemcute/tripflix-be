@@ -1,0 +1,13 @@
+# TF123: chỉ dùng trong giờ đo xuất báo cáo, chồng lên deploy/compose.server.yaml (không sửa file gốc):
+#   cd ~/tripflix-be && docker compose -f deploy/compose.server.yaml -f tools/bench/report-export/compose.bench.yaml \
+#     --env-file deploy/.env.server --env-file deploy/.env.web --profile api up -d core-api
+# Xong buổi đo chạy `dc --profile api up -d core-api` (không có file này) để trả cấu hình mặc định:
+# synthetic tắt, giới hạn 5 file mỗi người.
+services:
+  core-api:
+    environment:
+      ANALYTICS_EXPORT_SYNTHETIC_ENABLED: 'true'
+      # 50 tài khoản bench × 20 = 1.000 yêu cầu khác nhau, để thấy hàng đợi (500) đầy trước giới hạn mỗi người.
+      ANALYTICS_EXPORT_MAX_ACTIVE_PER_USER: '20'
+      ANALYTICS_EXPORT_MAX_QUEUED: ${ANALYTICS_EXPORT_MAX_QUEUED:-500}
+      ANALYTICS_EXPORT_CONCURRENCY: ${ANALYTICS_EXPORT_CONCURRENCY:-2}
