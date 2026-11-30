@@ -31,6 +31,13 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
   let fixture: RedisFixture;
   let redis: Redis;
   let bus: RedisStreamsEventBus;
+  /** Kết nối riêng của consumer trong test; đóng trước khi tắt Redis để không báo lỗi kết nối ra stderr. */
+  const connections: Redis[] = [];
+  const duplicate = () => {
+    const connection = redis.duplicate();
+    connections.push(connection);
+    return connection;
+  };
 
   beforeAll(async () => {
     fixture = await startRedis();
@@ -38,6 +45,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
     bus = new RedisStreamsEventBus(redis);
   });
   afterAll(async () => {
+    for (const connection of connections) connection.disconnect();
     redis?.disconnect();
     await fixture?.stop();
   });
@@ -49,7 +57,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
     const { calls, metrics } = fakeMetrics();
     let shouldFail = true;
     const consumer = new RedisStreamsConsumer({
-      redis: redis.duplicate(),
+      redis: duplicate(),
       group: 'core-analytics',
       consumer: 'replica-1',
       streams: [STREAMS.access],
@@ -78,7 +86,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
   it('chụp lag, pending, consumer và dead-letter; group không ai đọc thì lag tăng', async () => {
     const { metrics } = fakeMetrics();
     const consumer = new RedisStreamsConsumer({
-      redis: redis.duplicate(),
+      redis: duplicate(),
       group: 'core-analytics',
       consumer: 'replica-1',
       streams: [STREAMS.content],
@@ -135,7 +143,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
   it('Redis không đếm được lag (có XDEL) thì vẫn biết group còn sự kiện chưa giao', async () => {
     const { metrics } = fakeMetrics();
     const consumer = new RedisStreamsConsumer({
-      redis: redis.duplicate(),
+      redis: duplicate(),
       group: 'core-analytics',
       consumer: 'replica-1',
       streams: [STREAMS.content],
@@ -159,7 +167,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
   it('lúc bật, xoá consumer cũ đã im và không giữ việc; giữ lại consumer còn giữ việc', async () => {
     const make = (name: string, handler: () => Promise<void>) =>
       new RedisStreamsConsumer({
-        redis: redis.duplicate(),
+        redis: duplicate(),
         group: 'core-analytics',
         consumer: name,
         streams: [STREAMS.content],
