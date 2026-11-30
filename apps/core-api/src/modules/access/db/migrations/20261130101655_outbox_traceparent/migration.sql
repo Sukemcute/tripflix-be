@@ -1,0 +1,1 @@
+ALTER TABLE "access"."outbox_events" ADD COLUMN "traceparent" text;
