@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eventEnvelopeSchema, type EventEnvelope } from '@tripflix/contracts';
 import type { Db } from '@tripflix/db';
+import { currentTraceparent } from '@tripflix/event-bus';
 import type { OutboxTable } from './table.js';
 
 export interface NewOutboxEvent {
@@ -11,6 +12,8 @@ export interface NewOutboxEvent {
   version?: number;
   userId?: string | null;
   traceId?: string;
+  /** Mặc định lấy span đang chạy (request HTTP), để consumer nối tiếp trace (TF99). */
+  traceparent?: string;
 }
 
 export class InvalidOutboxEventError extends Error {
@@ -29,6 +32,7 @@ export function buildEventEnvelope(event: NewOutboxEvent, producer: string, now:
     occurredAt: now.toISOString(),
     producer,
     traceId: event.traceId,
+    traceparent: event.traceparent ?? currentTraceparent(),
     userId: event.userId ?? null,
     payload: event.payload,
   });
@@ -82,6 +86,7 @@ export async function addOutboxEvent(
     payload: envelope.payload,
     userId: envelope.userId ?? null,
     traceId: envelope.traceId ?? null,
+    traceparent: envelope.traceparent ?? null,
     occurredAt: new Date(envelope.occurredAt),
   });
   return envelope.eventId;

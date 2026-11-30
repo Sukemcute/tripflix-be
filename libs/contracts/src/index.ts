@@ -19,6 +19,8 @@ export const eventEnvelopeSchema = z.object({
   occurredAt: z.iso.datetime(),
   producer: z.string().min(1),
   traceId: z.string().optional(),
+  /** W3C Trace Context của span đã ghi sự kiện (TF99), để consumer nối tiếp trace; không bật tracing thì không có. */
+  traceparent: z.string().regex(/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/).optional(),
   userId: z.uuid().nullable().optional(),
   payload: z.record(z.string(), z.unknown()),
 });

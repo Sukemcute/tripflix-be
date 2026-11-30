@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { performance } from 'node:perf_hooks';
 import { CONSUMER_GROUPS, STREAMS, type StreamName } from './index.js';
 import { createConsumerMetrics, type ConsumerMetrics } from './metrics.js';
+import { runInEventTrace } from './trace-context.js';
 
 /** Số bản ghi tối đa (xấp xỉ) của stream:dead-letter; cùng giá trị với worker của tripflix-ai. */
 export const DEAD_LETTER_MAXLEN = 10_000;
@@ -180,7 +181,7 @@ export class RedisStreamsConsumer {
 
   /** Trả true khi đã XACK (xử lý xong hoặc chuyển dead-letter). */
   private async process(stream: StreamName, [messageId, fields]: StreamEntry, deliveryCount: number): Promise<boolean> {
-    const { redis, group, handler, maxDeliveries = 5, onError } = this.options;
+    const { redis, group, maxDeliveries = 5, onError } = this.options;
     const delivery: DeliveryInfo = { stream, messageId, deliveryCount };
     const raw = fields[fields.indexOf('event') + 1];
     let event: EventEnvelope | undefined;
@@ -198,7 +199,14 @@ export class RedisStreamsConsumer {
     const labels = { group, stream };
     const startedAt = performance.now();
     try {
-      await handler(event, delivery);
+      // TF99: sự kiện mang traceparent thì handler chạy trong span con, câu SQL, lệnh Redis bên trong nối vào cùng trace.
+      await runInEventTrace(event, `consume ${event.type}`, {
+        'messaging.system': 'redis',
+        'messaging.destination.name': stream,
+        'messaging.consumer.group.name': group,
+        'messaging.message.id': event.eventId,
+        'tripflix.delivery_count': deliveryCount,
+      }, () => this.options.handler(event, delivery));
     } catch (err) {
       this.metrics.record('retry', labels, (performance.now() - startedAt) / 1000);
       onError?.(err, delivery);

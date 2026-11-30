@@ -18,6 +18,8 @@ export function createOutboxTable<TSchema extends string>(schema: PgSchema<TSche
       payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
       userId: uuid('user_id'),
       traceId: text('trace_id'),
+      // W3C Trace Context của span đã ghi sự kiện (TF99); null khi không bật tracing.
+      traceparent: text('traceparent'),
       occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
       publishedAt: timestamp('published_at', { withTimezone: true }),
       attempts: integer('attempts').notNull().default(0),

@@ -807,6 +807,9 @@ importers:
 
   libs/outbox:
     dependencies:
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.10.0
       '@tripflix/contracts':
         specifier: workspace:*
         version: link:../contracts

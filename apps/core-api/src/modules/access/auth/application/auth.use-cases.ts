@@ -68,6 +68,7 @@ import {
 import { mapMyProfile, mapPublicUser, type MyProfile, type PublicUser } from './public-user.js';
 import { BROWSER_PROOF_TTL_SECONDS, verifyBrowserProof, type BrowserProof, type BrowserProofPurpose } from './browser-session-proof.js';
 import { createRefreshToken, getRefreshBrowserKey, hashRefreshToken } from './refresh-token.js';
+import { ConcurrencyLimiter } from './concurrency-limiter.js';
 import type { Gender } from '../../account/domain/personal-info.js';
 
 /** Đăng ký bằng mật khẩu, đã qua RegisterRequestSchema (thông tin cá nhân bắt buộc, đã đồng ý điều khoản). */
@@ -85,6 +86,9 @@ export interface RegisterInput {
 export const ADMIN_HANDOFF_TTL_SECONDS = 60;
 export const ADMIN_HANDOFF_FORBIDDEN_MESSAGE = 'Tài khoản không có quyền vào trang quản trị';
 const STAFF_ROLES: ReadonlySet<string> = new Set(['moderator', 'superadmin']);
+/** Bằng số lần băm argon2 chạy cùng lúc: đăng nhập nào vào DB cũng có chỗ băm ngay. */
+export const MAX_ACTIVE_LOGINS = 3;
+export const MAX_WAITING_LOGINS = 50;
 /** <userId>.<challengeId>.<secret 256 bit base64url> */
 const ADMIN_HANDOFF_CODE_PATTERN =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
@@ -106,6 +110,7 @@ export class AuthUseCases {
   private readonly logger = new Logger(AuthUseCases.name);
   private dummyHash?: Promise<string>;
   private readonly registerMaxPerIp: number;
+  private readonly loginGate = new ConcurrencyLimiter(MAX_ACTIVE_LOGINS, MAX_WAITING_LOGINS);
 
   constructor(
     @Inject(ACCESS_STORE) private readonly store: AccessStore,
@@ -236,12 +241,22 @@ export class AuthUseCases {
     const limit = await this.limiter.check(email, meta.ip);
     if (limit.isBlocked) throw new AccessError('too_many_attempts', TOO_MANY_ATTEMPTS_MESSAGE, limit.retryAfterSeconds);
 
+    // Xếp hàng trước khi đọc DB: lúc đông, người quá hàng nhận 503 ngay mà không chiếm kết nối DB
+    // (load test 27/11, 600 người: request chờ kết nối DB quá hạn thành lỗi 500).
+    return this.loginGate.run(() => this.checkPassword(email, input.password, meta));
+  }
+
+  private async checkPassword(
+    email: string,
+    password: string,
+    meta: RequestMeta,
+  ): Promise<{ email: string; user: UserRecord }> {
     const user = await this.store.users.findByEmail(email);
     // Email không tồn tại hoặc tài khoản chỉ có Google (chưa đặt mật khẩu) vẫn chạy argon2,
     // để thời gian phản hồi không lộ email nào có tài khoản.
     const isPasswordValid = user?.passwordHash
-      ? await this.hasher.verify(user.passwordHash, input.password)
-      : await this.hasher.verify(await this.getDummyHash(), input.password).then(() => false);
+      ? await this.hasher.verify(user.passwordHash, password)
+      : await this.hasher.verify(await this.getDummyHash(), password).then(() => false);
 
     if (!user || !isPasswordValid || user.status !== 'active') {
       await this.limiter.recordFailure(email, meta.ip);
@@ -254,7 +269,7 @@ export class AuthUseCases {
       throw new AccessError('invalid_credentials', INVALID_CREDENTIALS_MESSAGE);
     }
 
-    await this.rehashIfOutdated(user, input.password);
+    await this.rehashIfOutdated(user, password);
     return { email, user };
   }
 

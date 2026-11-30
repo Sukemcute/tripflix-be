@@ -1,6 +1,6 @@
 import argon2 from 'argon2';
 import type { PasswordHasher } from '../application/ports.js';
-import { ConcurrencyLimiter } from './concurrency-limiter.js';
+import { ConcurrencyLimiter } from '../application/concurrency-limiter.js';
 
 /** Độ khó của argon2id. */
 export interface Argon2Cost {
