@@ -162,12 +162,32 @@ export class TypesenseClient {
     docs: readonly Record<string, unknown>[],
     action: 'create' | 'upsert' | 'update' = 'upsert',
   ): Promise<{ success: number; failed: number }> {
-    if (!docs.length) return { success: 0, failed: 0 };
+    const chunks: string[] = [];
+    for (let i = 0; i < docs.length; i += IMPORT_CHUNK) {
+      chunks.push(
+        docs
+          .slice(i, i + IMPORT_CHUNK)
+          .map((d) => JSON.stringify(d))
+          .join('\n'),
+      );
+    }
+    return this.importNdjson(collection, chunks, action);
+  }
+
+  /**
+   * Nạp các lô NDJSON đã nối sẵn, mỗi lô một request (lô dựng trong worker_thread để luồng chính khỏi stringify).
+   * `signal` (admin dừng khẩn cấp): kiểm giữa các lô và cắt luôn request đang chờ.
+   */
+  async importNdjson(
+    collection: string,
+    chunks: readonly string[],
+    action: 'create' | 'upsert' | 'update' = 'upsert',
+    signal?: AbortSignal,
+  ): Promise<{ success: number; failed: number }> {
     let success = 0;
     let failed = 0;
-    for (let i = 0; i < docs.length; i += IMPORT_CHUNK) {
-      const chunk = docs.slice(i, i + IMPORT_CHUNK);
-      const ndjson = chunk.map((d) => JSON.stringify(d)).join('\n');
+    for (const ndjson of chunks) {
+      signal?.throwIfAborted();
       const raw = await this.requestText(
         `/collections/${encodeURIComponent(collection)}/documents/import?action=${action}`,
         {
@@ -175,6 +195,7 @@ export class TypesenseClient {
           headers: { 'Content-Type': 'text/plain' },
           body: ndjson,
           timeoutMs: BULK_TIMEOUT_MS,
+          signal,
         },
       );
       for (const line of raw.split('\n')) {
@@ -193,10 +214,10 @@ export class TypesenseClient {
   }
 
   /** Xuất toàn bộ tài liệu (chỉ các trường cần) của một collection, dạng NDJSON. */
-  async exportDocuments<T>(collection: string, includeFields: string): Promise<T[]> {
+  async exportDocuments<T>(collection: string, includeFields: string, signal?: AbortSignal): Promise<T[]> {
     const raw = await this.requestText(
       `/collections/${encodeURIComponent(collection)}/documents/export?include_fields=${encodeURIComponent(includeFields)}`,
-      { method: 'GET', timeoutMs: BULK_TIMEOUT_MS },
+      { method: 'GET', timeoutMs: BULK_TIMEOUT_MS, signal },
     );
     return raw
       .split('\n')
@@ -274,13 +295,14 @@ export class TypesenseClient {
 
   private async requestText(
     path: string,
-    init: { method: string; body?: string; headers?: Record<string, string>; timeoutMs?: number },
+    init: { method: string; body?: string; headers?: Record<string, string>; timeoutMs?: number; signal?: AbortSignal },
   ): Promise<string> {
+    const timeout = AbortSignal.timeout(init.timeoutMs ?? this.timeoutMs);
     const res = await this.requestFn(`${this.baseUrl}${path}`, {
       method: init.method,
       body: init.body,
       headers: { 'X-TYPESENSE-API-KEY': this.apiKey, ...init.headers },
-      signal: AbortSignal.timeout(init.timeoutMs ?? this.timeoutMs),
+      signal: init.signal ? AbortSignal.any([timeout, init.signal]) : timeout,
     });
     const text = await res.text();
     if (!res.ok) {

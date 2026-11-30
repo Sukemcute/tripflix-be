@@ -220,6 +220,7 @@ export type AuditAction =
   | 'service.client_disabled'
   | 'staff.role_granted'
   | 'staff.role_revoked'
+  | 'staff.modules_updated'
   | 'user.locked'
   | 'user.unlocked';
 

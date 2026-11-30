@@ -1,5 +1,5 @@
 import { Logger, Module } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
+import { APP_INTERCEPTOR, ModuleRef } from '@nestjs/core';
 import {
   AuthModule,
   RedisSidBlocklist,
@@ -59,6 +59,9 @@ import { AccessFacade } from './access.facade.js';
 import { createMediaAvatarImages } from './account/infra/media-avatar-images.js';
 import { AdminController } from './staff/api/admin.controller.js';
 import { StaffUseCases } from './staff/application/staff.use-cases.js';
+import { AdminModuleAccess } from './staff/application/admin-module-access.js';
+import { AdminModuleAccessController } from './staff/api/admin-module-access.controller.js';
+import { AdminModuleAccessInterceptor } from './staff/api/admin-module-access.interceptor.js';
 
 /** Hạ tầng của access: database (user tf_access), Redis, khoá ký. Test thay bằng overrideProvider. */
 @Module({
@@ -168,6 +171,7 @@ export class AccessInfraModule {}
     ServiceTokenController,
     JwksController,
     AdminController,
+    AdminModuleAccessController,
     UserSearchController,
   ],
   providers: [
@@ -176,6 +180,8 @@ export class AccessInfraModule {}
     PasswordResetUseCases,
     EmailVerificationUseCases,
     StaffUseCases,
+    AdminModuleAccess,
+    { provide: APP_INTERCEPTOR, useClass: AdminModuleAccessInterceptor },
     UserSearchUseCases,
     ServiceTokenUseCases,
     PasswordEncryption,
