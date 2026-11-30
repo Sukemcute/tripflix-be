@@ -43,6 +43,7 @@
 | Tắt consumer analytics thì trang Hệ thống báo `core-analytics` không có consumer chạy và lag tăng, dù API vẫn bình thường | Đạt ở mức test | `pipeline-health.spec.ts` (consumer im lặng quá 60 giây mà còn việc thì `stalled`; video-worker giữ việc lâu vẫn tính là còn chạy), `health.int.spec.ts` (Redis thật: consumer ngừng đọc thì lag = 2), `observability.controller.spec.ts` (`/pipeline` trả `stalled`, chỉ superadmin, range sai thì 400) |
 | Có đề xuất đường phát sự kiện file xuất gửi Dũng | Đạt | `docs/decisions/2026-11-30-su-kien-file-xuat-analytics.md` |
 | Evidence ở BE và FE | Đạt | File này và evidence FE |
+| Lấy lại lượt bấm Đặt cũ (yêu cầu thêm) | Đạt ở mức test; chưa chạy với dữ liệu thật | `booking-funnel-backfill.spec.ts`: đi hết stream theo trang, chỉ ghi sự kiện thuộc phễu, chạy thử không ghi, bản ghi hỏng không làm dừng, lỗi database thì dừng |
 
 ## Kết quả kiểm tra
 
@@ -63,7 +64,12 @@
 ## Lưu ý khi triển khai
 
 - Group `core-analytics` sẽ tự tạo trên `stream:core.commerce` lúc khởi động (`MKSTREAM`, đọc từ đầu), nên nạp lại cả đơn cũ còn trong stream. Ghi theo `eventId` nên không trùng. Không cần bước tay trước khi merge.
-- Lượt bấm Đặt trước bản này đã bị XACK và bỏ, consumer không đọc lại được. Muốn có số cũ thì cần một lệnh đọc lại `stream:app-events` chạy một lần (chưa làm).
+- Lượt xem và bấm Đặt trước bản này đã bị XACK rồi bỏ qua; consumer không đọc lại được. Lấy lại bằng lệnh chạy một lần, sau khi migrate:
+  - `pnpm --filter @tripflix/core-api analytics:backfill-funnel -- --dry-run`: chỉ đếm, in JSON `read`, `matched`, `inserted`, `invalid`.
+  - Bỏ `--dry-run` để ghi. Trên server chạy trong container core-api: `node dist/cli/backfill-booking-funnel.js`.
+  - Lệnh đọc `stream:app-events` từ đầu, từng trang 500 bản ghi, ghi bằng đúng hàm của consumer theo `eventId`. Chạy lại bao nhiêu lần cũng không trùng.
+  - Chỉ lấy được những gì stream còn giữ (MAXLEN khoảng 100.000 bản ghi).
+  - Đơn đã trả không cần đọc lại: group trên `stream:core.commerce` mới tạo nên tự đọc từ đầu.
 - Gauge đọc Redis 15 giây một lần ở mỗi replica core-api, có cache 10 giây.
 
 ## Ảnh / video
