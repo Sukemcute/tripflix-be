@@ -60,7 +60,8 @@ Số HTTP không nói được consumer có đang làm việc không: consumer `
   - `lagging`: tồn từ 100 sự kiện;
   - `stalled`: còn việc mà không consumer nào hoạt động;
   - `idle`: không consumer, không việc.
-- Consumer được coi là hoạt động khi đã gọi Redis trong 60 giây qua, hoặc đang giữ việc chưa quá 15 phút (video-worker chuyển mã lâu). Replica đã tắt vẫn còn tên trong `XINFO CONSUMERS` nhưng không được tính.
+- Consumer được coi là hoạt động khi đã gọi Redis trong 60 giây qua, hoặc đang giữ việc chưa quá ngưỡng của group: 2 phút mặc định (bằng `claimIdleMs` 60 giây cộng dư), 15 phút với `video-worker` vì chuyển mã lâu (`CONSUMER_BUSY_MAX_MS_BY_GROUP` trong `libs/event-bus`). Replica đã tắt vẫn còn tên trong `XINFO CONSUMERS` nhưng không được tính; lúc consumer bật, tên nào im quá 24 giờ và không giữ việc thì bị xoá (`pruneIdleConsumersAfterMs`).
+- Khi Redis không đếm được `lag` (có bản ghi bị `XDEL` trong đoạn group chưa đọc), group vẫn được xếp `stalled` nhờ so `last-delivered-id` của group với `last-generated-id` của stream (`hasUndelivered`).
 - Dead-letter: tổng số, đếm theo group trong 500 bản ghi mới nhất, 10 bản ghi gần nhất (chỉ loại sự kiện và lý do, không trả payload).
 
 PromQL gợi ý để đặt cảnh báo:
