@@ -30,7 +30,7 @@ CMD pnpm turbo run dev --filter=${APP}
 
 FROM dev AS build
 ARG APP
-RUN pnpm turbo run build --filter=${APP}...
+RUN ./node_modules/.bin/turbo run build --filter=${APP}...
 RUN pnpm --filter=${APP} deploy --prod --legacy /out
 
 FROM node:24-slim AS prod
