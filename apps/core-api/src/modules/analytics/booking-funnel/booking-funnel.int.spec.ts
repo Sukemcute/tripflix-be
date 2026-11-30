@@ -121,6 +121,11 @@ describe('Phễu Reels → bấm Đặt → đơn: SQL thật trên PostgreSQL (
     expect(await funnel.record(duplicatedClick)).toBe(false);
   });
 
+  it('commerce phát order.paid lần nữa cho cùng đơn (eventId khác): không ghi thêm, doanh thu không nhân đôi', async () => {
+    expect(await funnel.record(paid('2026-11-28T04:01:00.000Z', orderKept, alice, postA, 2_400_000))).toBe(false);
+    expect((await store.totals(window)).revenue).toBe(2_400_000);
+  });
+
   it('đếm lượt và người từng bước, trừ đơn đã huỷ, cộng doanh thu', async () => {
     expect(await store.totals(window)).toEqual({
       views: { events: 5, people: 3 },
