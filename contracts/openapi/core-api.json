@@ -1343,6 +1343,112 @@
         ]
       }
     },
+    "/api/admin/module-access": {
+      "get": {
+        "operationId": "AdminModuleAccessController_getEffective",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminModulesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Admin Module Access"
+        ]
+      }
+    },
+    "/api/admin/module-access/{scope}": {
+      "get": {
+        "operationId": "AdminModuleAccessController_getConfig",
+        "parameters": [
+          {
+            "name": "scope",
+            "required": true,
+            "in": "path",
+            "description": "Vai trò moderator hoặc UUID tài khoản kiểm duyệt viên",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminModulesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Admin Module Access"
+        ]
+      },
+      "put": {
+        "operationId": "AdminModuleAccessController_putConfig",
+        "parameters": [
+          {
+            "name": "scope",
+            "required": true,
+            "in": "path",
+            "description": "Vai trò moderator hoặc UUID tài khoản kiểm duyệt viên",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminModulesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminModulesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Admin Module Access"
+        ]
+      }
+    },
     "/api/v1/users/search": {
       "get": {
         "operationId": "UserSearchController_search",
@@ -9382,6 +9488,31 @@
         },
         "required": [
           "userId"
+        ]
+      },
+      "AdminModule": {
+        "type": "string",
+        "enum": [
+          "/moderation",
+          "/alerts",
+          "/audit",
+          "/search-monitor",
+          "/search-jobs",
+          "/recommend-jobs"
+        ]
+      },
+      "AdminModulesDto": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminModule"
+            }
+          }
+        },
+        "required": [
+          "modules"
         ]
       },
       "UserSearchItemDto": {
