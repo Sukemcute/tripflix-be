@@ -21,7 +21,7 @@ export class AccessFacade {
   }
 
   /**
-   * Tên và ảnh đại diện công khai theo id, cho thẻ bài (feed): thẻ mang sẵn ảnh để app không gọi /users/:id/avatar cho
+   * Tên, @tên và ảnh đại diện công khai theo id, cho thẻ bài (feed): thẻ mang sẵn ảnh để app không gọi /users/:id/avatar cho
    * từng tác giả. Ảnh chỉ có khi tài khoản đang hoạt động, giống GET /users/:id/avatar.
    */
   async getPublicAuthors(userIds: string[]): Promise<Map<string, PublicAuthor>> {
@@ -29,7 +29,10 @@ export class AccessFacade {
     if (ids.length === 0) return new Map();
     const users = await this.store.users.findPublicAuthorsByIds(ids);
     return new Map(
-      users.map((u) => [u.id, { displayName: u.displayName, avatarUrl: u.status === 'active' ? u.avatarUrl : null }]),
+      users.map((u) => [
+        u.id,
+        { displayName: u.displayName, username: u.username, avatarUrl: u.status === 'active' ? u.avatarUrl : null },
+      ]),
     );
   }
 
@@ -48,6 +51,8 @@ export class AccessFacade {
 
 export interface PublicAuthor {
   displayName: string;
+  /** @tên công khai, duy nhất. */
+  username: string;
   avatarUrl: string | null;
 }
 

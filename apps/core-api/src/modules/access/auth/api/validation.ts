@@ -3,6 +3,7 @@ import { NEW_PASSWORD_MAX, PASSWORD_MAX, PASSWORD_MIN } from '../domain/credenti
 import { isCommonRegistrationPassword, REGISTRATION_PASSWORD_MIN } from '../domain/registration.js';
 import { isKnownCountry } from '../../account/domain/countries.js';
 import { GENDERS, isAllowedAge, MAX_AGE, MIN_AGE } from '../../account/domain/personal-info.js';
+import { USERNAME_MAX, USERNAME_MIN, findUsernameProblem, normalizeUsername } from '../../account/domain/username.js';
 import {
   DEVICE_NAME_MAX,
   DISPLAY_NAME_MAX,
@@ -96,6 +97,17 @@ export const registrationPasswordField = () =>
     });
 
 /** Tên hiển thị: chuẩn hoá Unicode NFC, cắt khoảng trắng, 1–30 ký tự, một dòng, có ít nhất một ký tự nhìn thấy. */
+/** Username tự chọn: nhận cả "@Bao_Le", lưu "bao_le"; luật ở account/domain/username.ts. */
+export const usernameField = () =>
+  z
+    .string('Cần tên người dùng')
+    .max(USERNAME_MAX * 2, `Tên người dùng dài ${USERNAME_MIN}–${USERNAME_MAX} ký tự`)
+    .transform(normalizeUsername)
+    .superRefine((value, ctx) => {
+      const problem = findUsernameProblem(value);
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    });
+
 export const displayNameField = () =>
   z
     .string()

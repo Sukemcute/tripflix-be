@@ -116,6 +116,7 @@ describe('TF056: refresh token trong cookie cho web, admin', () => {
         id: expect.any(String),
         email,
         displayName: 'Web',
+        username: expect.stringMatching(/^web\d*$/),
         role: 'member',
         createdAt: expect.any(String),
       });
@@ -137,6 +138,7 @@ describe('TF056: refresh token trong cookie cho web, admin', () => {
         id: expect.any(String),
         email: emails[index],
         displayName: 'Web',
+        username: expect.stringMatching(/^web\d*$/),
         role: 'member',
         createdAt: expect.any(String),
         emailVerified: true,

@@ -70,12 +70,15 @@ import { BROWSER_PROOF_TTL_SECONDS, verifyBrowserProof, type BrowserProof, type 
 import { createRefreshToken, getRefreshBrowserKey, hashRefreshToken } from './refresh-token.js';
 import { ConcurrencyLimiter } from './concurrency-limiter.js';
 import type { Gender } from '../../account/domain/personal-info.js';
+import { USERNAME_TAKEN_MESSAGE } from '../../account/domain/username.js';
 
 /** Đăng ký bằng mật khẩu, đã qua RegisterRequestSchema (thông tin cá nhân bắt buộc, đã đồng ý điều khoản). */
 export interface RegisterInput {
   email: string;
   password: string;
   displayName: string;
+  /** Người dùng tự chọn; không có thì store tự sinh. */
+  username?: string | undefined;
   registrationId: string;
   code: string;
   dateOfBirth: string;
@@ -188,6 +191,7 @@ export class AuthUseCases {
         email,
         passwordHash,
         displayName: input.displayName.trim(),
+        ...(input.username ? { username: input.username } : {}),
         registrationId: input.registrationId,
         personal: { dateOfBirth: input.dateOfBirth, gender: input.gender, nationality: input.nationality },
         terms: { version: TERMS_VERSION, acceptedAt: this.now() },
@@ -464,7 +468,13 @@ export class AuthUseCases {
       throw new AccessError('invalid_registration_code', INVALID_REGISTRATION_CODE);
     }
     const created = await this.insertMember(credentials, meta, 'password');
-    if (!created) throw new AccessError('email_taken', EMAIL_TAKEN_MESSAGE);
+    if (!created) {
+      // insert trả null khi trùng email hoặc trùng username tự chọn; rollback nên mã đăng ký vẫn dùng lại được.
+      if (credentials.username && !(await this.store.users.findByEmail(credentials.email))) {
+        throw new AccessError('username_taken', USERNAME_TAKEN_MESSAGE);
+      }
+      throw new AccessError('email_taken', EMAIL_TAKEN_MESSAGE);
+    }
     await this.addGuestMerged(created.id, meta);
     return created;
   }
@@ -486,7 +496,12 @@ export class AuthUseCases {
     });
     if (!created) return null;
     await this.store.audit.record({ action: 'auth.register', actorUserId: created.id, ...meta, meta: { provider } });
-    const payload: AccessUserRegisteredV1 = { userId: created.id, displayName: created.displayName, avatarUrl: created.avatarUrl };
+    const payload: AccessUserRegisteredV1 = {
+      userId: created.id,
+      displayName: created.displayName,
+      avatarUrl: created.avatarUrl,
+      username: created.username,
+    };
     await this.store.outbox.add({ type: 'access.user.registered', userId: created.id, payload });
     const welcome: AccessUserWelcomeEmailRequestedV1 = {
       userId: created.id,

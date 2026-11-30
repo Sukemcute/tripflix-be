@@ -99,6 +99,69 @@ describe('TF055: tài khoản của tôi', () => {
     await http().patch('/api/auth/me').send({ displayName: 'X' }).expect(401);
   });
 
+  it('Username: đăng ký không gửi thì tự sinh từ tên, trùng thì thêm số; gửi tên đã có người dùng thì 409', async () => {
+    const first = await registerTestAccount(app, { email: 'uname-1@example.com', password: PASSWORD, displayName: 'Bảo Lê' });
+    const second = await registerTestAccount(app, { email: 'uname-2@example.com', password: PASSWORD, displayName: 'Bảo Lê' });
+    expect([first.body.username, second.body.username]).toEqual(['bao_le', 'bao_le2']);
+    const event = store.outboxRows.find((e) => e.type === 'access.user.registered' && e.userId === first.body.id);
+    expect(event?.payload).toMatchObject({ username: 'bao_le' });
+
+    const chosen = await registerTestAccount(app, {
+      email: 'uname-3@example.com',
+      password: PASSWORD,
+      displayName: 'Bảo Lê',
+      username: '@Bao.Le',
+    });
+    expect(chosen.body.username).toBe('bao.le');
+    const taken = await registerTestAccount(
+      app,
+      { email: 'uname-4@example.com', password: PASSWORD, displayName: 'Khác', username: 'BAO_LE' },
+      409,
+    );
+    expect(taken.body.message).toBe('Tên người dùng này đã có người dùng');
+    expect(await store.users.findByEmail('uname-4@example.com')).toBeNull();
+    // Email đã có vẫn báo trùng email, không báo trùng username.
+    const sameEmail = await registerTestAccount(
+      app,
+      { email: 'uname-1@example.com', password: PASSWORD, displayName: 'X', username: 'free_name' },
+      409,
+    );
+    expect(sameEmail.body.message).not.toContain('Tên người dùng');
+    await registerTestAccount(app, { email: 'uname-5@example.com', password: PASSWORD, displayName: 'X', username: 'admin' }, 400);
+  });
+
+  it('Username: PUT /auth/me/username đổi bao nhiêu lần cũng được nếu chưa ai dùng; trùng 409; sai luật 400', async () => {
+    const { userId, phone } = await createAccountOnTwoDevices('change-uname@example.com');
+    const put = (username: string) => http().put('/api/auth/me/username').set(as(phone.accessToken)).send({ username });
+    const original = (await store.users.findById(userId))!.username;
+    expect(original).toMatch(/^khang\d*$/);
+
+    expect((await put('@Khang.Moi').expect(200)).body).toMatchObject({ id: userId, username: 'khang.moi' });
+    expect((await put('khang_moi_2').expect(200)).body.username).toBe('khang_moi_2');
+    expect((await http().get('/api/auth/me').set(as(phone.accessToken)).expect(200)).body.username).toBe('khang_moi_2');
+
+    const events = store.outboxRows.filter((e) => e.type === 'access.user.profile_updated' && e.userId === userId);
+    expect(events.map((e) => e.payload)).toEqual([
+      { userId, displayName: 'Khang', username: 'khang.moi' },
+      { userId, displayName: 'Khang', username: 'khang_moi_2' },
+    ]);
+    const audit = store.auditRows.filter((a) => a.action === 'auth.username_changed' && a.actorUserId === userId);
+    expect(audit.map((a) => a.meta)).toEqual([
+      { oldUsername: original, newUsername: 'khang.moi' },
+      { oldUsername: 'khang.moi', newUsername: 'khang_moi_2' },
+    ]);
+
+    // Gửi lại tên đang dùng: không thêm sự kiện.
+    await put('khang_moi_2').expect(200);
+    expect(store.outboxRows.filter((e) => e.type === 'access.user.profile_updated' && e.userId === userId)).toHaveLength(2);
+
+    const other = await registerTestAccount(app, { email: 'other-uname@example.com', password: PASSWORD, displayName: 'Người Khác' });
+    expect((await put(other.body.username).expect(409)).body.message).toBe('Tên người dùng này đã có người dùng');
+    await put('a.').expect(400);
+    await put('tripflix').expect(400);
+    await http().put('/api/auth/me/username').send({ username: 'abc' }).expect(401);
+  });
+
   it('TF06M: GET/PATCH /auth/me có thông tin cá nhân; chuẩn hoá, xoá được; không lên event bus, audit không chứa giá trị', async () => {
     const { userId, phone } = await createAccountOnTwoDevices('personal@example.com');
     const me = (await http().get('/api/auth/me').set(as(phone.accessToken)).expect(200)).body;

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { AvatarDecorResponseDto } from '../../auth/api/dto.js';
 import { AccessErrorFilter, ZodBody, readRequestMeta } from '../../auth/api/http.js';
 import { TOO_MANY_SEARCHES_MESSAGE, UserSearchUseCases } from '../application/user-search.use-cases.js';
+import { USERNAME_MAX } from '../domain/username.js';
 import {
   PUBLIC_SEARCH_MAX_PAGE,
   PUBLIC_SEARCH_PAGE_SIZE,
@@ -39,6 +40,18 @@ export const UserSearchQuerySchema = z.object({
 export class UserSearchItemDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ example: 'Bảo Lê' }) displayName!: string;
+  @ApiProperty({ example: 'bao_le' }) username!: string;
+}
+
+export const UsernameAvailabilityQuerySchema = z.object({
+  username: z.string('Cần tên người dùng').max(USERNAME_MAX * 2, `Tên người dùng tối đa ${USERNAME_MAX} ký tự`),
+});
+
+export class UsernameAvailabilityDto {
+  @ApiProperty({ example: 'bao_le', description: 'Tên sau khi chuẩn hoá (bỏ @, chữ thường): tên sẽ được lưu' })
+  username!: string;
+  @ApiProperty() isAvailable!: boolean;
+  @ApiProperty({ type: String, nullable: true, example: 'Tên người dùng này đã có người dùng' }) message!: string | null;
 }
 
 export class UserSearchResponseDto {
@@ -80,6 +93,22 @@ export class UserSearchController {
   @ApiTooManyRequestsResponse({ description: TOO_MANY_SEARCHES_MESSAGE })
   search(@Query(new ZodBody(UserSearchQuerySchema)) query: z.infer<typeof UserSearchQuerySchema>, @Req() req: Request) {
     return this.users.searchPublic({ ...query, ip: readRequestMeta(req).ip });
+  }
+
+  /**
+   * Username còn dùng được không, cho ô nhập lúc đăng ký và đổi tên. Sai luật hay đã có người dùng: isAvailable false kèm
+   * lý do (vẫn 200). Chỉ là gợi ý: lúc lưu vẫn có thể 409 nếu người khác vừa lấy. Chung giới hạn theo IP với tìm kiếm.
+   */
+  @Get('username-available')
+  @Header('Cache-Control', 'no-store')
+  @ApiQuery({ name: 'username', required: true, type: String })
+  @ApiOkResponse({ type: UsernameAvailabilityDto })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY_SEARCHES_MESSAGE })
+  checkUsername(
+    @Query(new ZodBody(UsernameAvailabilityQuerySchema)) query: z.infer<typeof UsernameAvailabilityQuerySchema>,
+    @Req() req: Request,
+  ): Promise<UsernameAvailabilityDto> {
+    return this.users.checkUsername({ username: query.username, ip: readRequestMeta(req).ip });
   }
 
   /**

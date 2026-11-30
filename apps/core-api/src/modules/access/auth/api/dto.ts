@@ -35,7 +35,9 @@ import {
   lookupEmailField,
   registrationPasswordField,
   signupEmailField,
+  usernameField,
 } from './validation.js';
+import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from '../../account/domain/username.js';
 
 // Schema zod để kiểm dữ liệu vào; class bên dưới chỉ để Swagger sinh contracts/openapi.
 // Trường lạ (như role) bị bỏ đi, nên không ai tự cấp quyền khi đăng ký.
@@ -48,6 +50,8 @@ export const RegistrationCodeRequestSchema = z.object({
 export const RegisterRequestSchema = RegistrationCodeRequestSchema.extend({
   password: registrationPasswordField(),
   displayName: displayNameField(),
+  // Không gửi: hệ thống tự sinh từ tên hiển thị, người dùng đổi sau trong cài đặt.
+  username: usernameField().optional(),
   registrationId: z.uuid('Yêu cầu gửi mã xác thực email trước khi đăng ký'),
   code: z.string().regex(REGISTRATION_CODE_PATTERN, INVALID_REGISTRATION_CODE),
   // Thông tin cá nhân bắt buộc khi đăng ký bằng mật khẩu (TF06O); cùng luật với PATCH /auth/me.
@@ -142,6 +146,14 @@ export class RegisterDto extends RegistrationCodeDto {
   })
   password?: string;
   @ApiProperty({ maxLength: DISPLAY_NAME_MAX, example: 'Khang' }) displayName!: string;
+  @ApiPropertyOptional({
+    minLength: USERNAME_MIN,
+    maxLength: USERNAME_MAX,
+    pattern: USERNAME_PATTERN.source,
+    example: 'khang_nguyen',
+    description: 'Không gửi thì tự sinh từ tên hiển thị. Đã có người dùng: 409',
+  })
+  username?: string;
   @ApiProperty({ format: 'uuid' }) registrationId!: string;
   @ApiProperty({ pattern: REGISTRATION_CODE_PATTERN.source }) code!: string;
   @ApiProperty({ type: String, format: 'date', example: '2000-05-20' }) dateOfBirth!: string;
@@ -194,6 +206,7 @@ export class UserDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() email!: string;
   @ApiProperty() displayName!: string;
+  @ApiProperty({ example: 'khang_nguyen', description: '@tên công khai, duy nhất, chữ thường' }) username!: string;
   @ApiProperty({ enum: ROLES }) role!: Role;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }

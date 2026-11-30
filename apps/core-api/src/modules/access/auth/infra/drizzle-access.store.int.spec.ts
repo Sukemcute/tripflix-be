@@ -8,6 +8,7 @@ import { accessOutboxEvents, passwordResets, sessions, users } from '../../db/sc
 import { hashRefreshToken } from '../application/refresh-token.js';
 import { PUBLISHED_EVENT_RETENTION_MS, runAccessCleanup } from '../jobs/access-cleanup.job.js';
 import { DrizzleAccessStore } from './drizzle-access.store.js';
+import { buildUsernameBase } from '../../account/domain/username.js';
 
 // docs/architecture/11 §6: xoay vòng refresh token phải đúng trên Postgres thật, kể cả khi nhiều request cùng lúc.
 describe('DrizzleAccessStore trên Postgres thật (user tf_access)', () => {
@@ -363,6 +364,96 @@ describe('DrizzleAccessStore trên Postgres thật (user tf_access)', () => {
     const before = (await store.users.findById(withGoogle!.id))?.emailVerifiedAt?.getTime();
     await pool.query(backfill);
     expect((await store.users.findById(withGoogle!.id))?.emailVerifiedAt?.getTime()).toBe(before);
+  });
+
+  it('Username: migration điền username cho tài khoản cũ theo lô, cùng luật với code TS, trùng thì thêm số', async () => {
+    const sqlFile = fileURLToPath(new URL('../../db/migrations/20261130150516_add_username/migration.sql', import.meta.url));
+    const backfill = readFileSync(sqlFile, 'utf8')
+      .split('--> statement-breakpoint')
+      .find((statement) => statement.includes('DO $$'))!;
+    const names = [
+      'Ngô Thị Ánh Tuyết',
+      'ĐẶNG VĂN LỰC',
+      '  Hồ   Quỳnh--Như!! ',
+      'Trương Nguyễn Hoàng Phương Thảo Mai',
+      'Ngô Thị Ánh Tuyết',
+      'Ngô Thị Ánh Tuyết',
+      'Tripflix',
+      '🙂',
+    ];
+    const client = await pool.connect();
+    try {
+      // Giả lập bảng trước migration: cột còn cho NULL, tài khoản cũ chưa có username.
+      await client.query('alter table access.users alter column username drop not null');
+      const ids: string[] = [];
+      for (const [i, name] of names.entries()) {
+        const { rows } = await client.query(
+          `insert into access.users (email, display_name, username, created_at) values ($1, $2, null, $3) returning id`,
+          [`backfill-${i}@example.com`, name, new Date(Date.UTC(2020, 0, 1, 0, 0, i))],
+        );
+        ids.push(rows[0].id);
+      }
+      // Lô 3 dòng: 8 tài khoản cần 3 lô, vòng lặp phải chạy tới khi hết dòng trống.
+      await client.query(`set tripflix.username_backfill_batch = '3'`);
+      await client.query(backfill);
+      await client.query('alter table access.users alter column username set not null');
+
+      const { rows } = await client.query('select id, username from access.users where id = any($1)', [ids]);
+      const byId = new Map(rows.map((r: { id: string; username: string }) => [r.id, r.username]));
+      const got = ids.map((id) => byId.get(id));
+      expect(got.slice(0, 4)).toEqual(names.slice(0, 4).map(buildUsernameBase));
+      expect(got.slice(0, 6)).toEqual([
+        'ngo_thi_anh_tuyet',
+        'dang_van_luc',
+        'ho_quynh_nhu',
+        'truong_nguyen_hoang_phuong_tha',
+        'ngo_thi_anh_tuyet2',
+        'ngo_thi_anh_tuyet3',
+      ]);
+      // Từ cấm và tên không sinh được thì về "user" (kèm số nếu đã có).
+      expect(got.slice(6)).toEqual([expect.stringMatching(/^user\d*$/), expect.stringMatching(/^user\d*$/)]);
+      expect(new Set(got).size).toBe(got.length);
+      // Chạy lại không đổi tên đã có.
+      await client.query(backfill);
+      const again = await client.query('select id, username from access.users where id = any($1)', [ids]);
+      expect(new Map(again.rows.map((r: { id: string; username: string }) => [r.id, r.username]))).toEqual(byId);
+    } finally {
+      await client.query('alter table access.users alter column username set not null').catch(() => undefined);
+      client.release();
+    }
+  });
+
+  it('Username: 10 tài khoản cùng tên tạo cùng lúc đều có username khác nhau; username tự chọn chỉ 1 người lấy được', async () => {
+    const auto = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        store.users.insert({ email: `race-auto-${i}@example.com`, passwordHash: null, displayName: 'Đua Tên', role: 'member' }),
+      ),
+    );
+    const autoNames = auto.map((u) => u!.username);
+    expect(new Set(autoNames)).toEqual(new Set(['dua_ten', ...Array.from({ length: 9 }, (_, i) => `dua_ten${i + 2}`)]));
+
+    const chosen = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        store.users.insert({ email: `race-chosen-${i}@example.com`, passwordHash: null, displayName: 'X', role: 'member', username: 'cung_ten' }),
+      ),
+    );
+    expect(chosen.filter(Boolean)).toHaveLength(1);
+
+    // Email trùng vẫn trả null như trước, không bị coi là trùng username rồi sinh lại.
+    expect(await store.users.insert({ email: 'race-auto-0@example.com', passwordHash: null, displayName: 'Y', role: 'member' })).toBeNull();
+
+    const renamers = auto.slice(0, 5).map((u) => u!.id);
+    const renamed = await Promise.all(renamers.map((id) => store.users.updateUsername(id, 'ten_moi_dua')));
+    expect(renamed.filter(Boolean)).toHaveLength(1);
+    expect(await store.users.findTakenUsernames(['ten_moi_dua', 'chua_ai_dung'])).toEqual(new Set(['ten_moi_dua']));
+  });
+
+  it('Username: database chặn username sai luật dù code có lỗi', async () => {
+    for (const bad of ['Bao_Le', '.bao', 'bao.', 'ab', 'bảo']) {
+      await expect(
+        store.users.insert({ email: `bad-${bad}@example.com`, passwordHash: null, displayName: 'B', role: 'member', username: bad }),
+      ).rejects.toThrow();
+    }
   });
 
   it('TF058: ràng buộc database chặn clientId sai dạng và danh sách audience rỗng', async () => {

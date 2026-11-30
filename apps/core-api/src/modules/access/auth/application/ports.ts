@@ -218,6 +218,7 @@ export type AuditAction =
   | 'auth.logout_all'
   | 'auth.session_revoked'
   | 'auth.profile_updated'
+  | 'auth.username_changed'
   | 'auth.avatar_updated'
   | 'auth.password_changed'
   | 'auth.password_change_failed'

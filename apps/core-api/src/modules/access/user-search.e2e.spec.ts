@@ -83,12 +83,38 @@ describe('TF10: tìm người dùng công khai GET /api/v1/users/search', () => 
     await app.close();
   });
 
-  it('không cần đăng nhập, "bao" khớp "Bảo", chỉ trả id và tên hiển thị', async () => {
+  it('không cần đăng nhập, "bao" khớp "Bảo", chỉ trả id, tên hiển thị và username', async () => {
     const id = await addUser('bao-le@example.com', 'Lê Bảo');
     const res = await search({ q: 'BAO' }).expect(200);
-    expect(res.body).toEqual({ items: [{ id, displayName: 'Lê Bảo' }], page: 1, hasMore: false });
-    expect(Object.keys(res.body.items[0]).sort()).toEqual(['displayName', 'id']);
-    expect((await search({ q: 'lê bảo' }).expect(200)).body.items).toEqual([{ id, displayName: 'Lê Bảo' }]);
+    expect(res.body).toEqual({ items: [{ id, displayName: 'Lê Bảo', username: 'le_bao' }], page: 1, hasMore: false });
+    expect(Object.keys(res.body.items[0]).sort()).toEqual(['displayName', 'id', 'username']);
+    expect((await search({ q: 'lê bảo' }).expect(200)).body.items).toEqual([{ id, displayName: 'Lê Bảo', username: 'le_bao' }]);
+  });
+
+  it('Username: khớp đầu username, gõ kèm @ cũng được; hai người cùng tên phân biệt bằng username', async () => {
+    const first = await addUser('trung-ten-1@example.com', 'Trùng Tên');
+    const second = await addUser('trung-ten-2@example.com', 'Trùng Tên');
+    await store.users.updateUsername(second, 'khac.han');
+    expect((await search({ q: '@khac' }).expect(200)).body.items).toEqual([
+      { id: second, displayName: 'Trùng Tên', username: 'khac.han' },
+    ]);
+    const both = (await search({ q: 'trung ten' }).expect(200)).body.items as { id: string; username: string }[];
+    expect(new Map(both.map((u) => [u.id, u.username]))).toEqual(new Map([[first, 'trung_ten'], [second, 'khac.han']]));
+  });
+
+  it('Username: kiểm còn trống, sai luật trả lý do, không cần đăng nhập', async () => {
+    await addUser('available@example.com', 'Đã Có Tên');
+    const available = () => request(app.getHttpServer()).get('/api/v1/users/username-available').set('X-Forwarded-For', clientIp);
+    const check = (username: string) => available().query({ username }).expect(200);
+    expect((await check('@Da_Co_Ten')).body).toEqual({
+      username: 'da_co_ten',
+      isAvailable: false,
+      message: 'Tên người dùng này đã có người dùng',
+    });
+    expect((await check('con_trong')).body).toEqual({ username: 'con_trong', isAvailable: true, message: null });
+    expect((await check('.bad')).body).toMatchObject({ isAvailable: false, message: expect.stringContaining('dấu chấm') });
+    expect((await check('admin')).body).toMatchObject({ isAvailable: false, message: 'Tên người dùng này không được dùng' });
+    await available().expect(400);
   });
 
   it('không cho cache, không đặt cookie, bỏ qua cookie gửi kèm', async () => {
@@ -122,7 +148,7 @@ describe('TF10: tìm người dùng công khai GET /api/v1/users/search', () => 
     const adult = await addUser('adult@example.com', 'Tìm Mẫu Người Lớn');
     await store.users.updateProfile(adult, { dateOfBirth: '1990-01-01' });
     expect((await search({ q: 'tim mau' }).expect(200)).body.items).toEqual([
-      { id: adult, displayName: 'Tìm Mẫu Người Lớn' },
+      { id: adult, displayName: 'Tìm Mẫu Người Lớn', username: 'tim_mau_nguoi_lon' },
     ]);
   });
 
@@ -130,7 +156,9 @@ describe('TF10: tìm người dùng công khai GET /api/v1/users/search', () => 
     await addUser('mod@example.com', 'Nhân Viên Kiểm Duyệt', 'moderator');
     await addUser('root@example.com', 'Nhân Viên Gốc', 'superadmin');
     const member = await addUser('nv-member@example.com', 'Nhân Viên Thường');
-    expect((await search({ q: 'nhan vien' }).expect(200)).body.items).toEqual([{ id: member, displayName: 'Nhân Viên Thường' }]);
+    expect((await search({ q: 'nhan vien' }).expect(200)).body.items).toEqual([
+      { id: member, displayName: 'Nhân Viên Thường', username: 'nhan_vien_thuong' },
+    ]);
   });
 
   it('20 người mỗi trang, hasMore báo còn trang sau', async () => {

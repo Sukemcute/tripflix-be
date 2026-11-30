@@ -8,7 +8,9 @@ import {
   genderField,
   nationalityField,
   newPasswordField,
+  usernameField,
 } from '../../auth/api/validation.js';
+import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from '../domain/username.js';
 import { NEW_PASSWORD_MAX, PASSWORD_MIN } from '../../auth/domain/credentials.js';
 import {
   AVATAR_DECOR_ID_PATTERN,
@@ -67,6 +69,8 @@ export const UpdateProfileRequestSchema = z
 
 export const SetAvatarRequestSchema = z.object({ mediaId: z.uuid('Mã ảnh không hợp lệ') });
 
+export const ChangeUsernameRequestSchema = z.object({ username: usernameField() });
+
 const decorId = z.string().regex(AVATAR_DECOR_ID_PATTERN, 'Mã khung hoặc phụ kiện không hợp lệ');
 
 /** Khung và phụ kiện quanh ảnh đại diện (TF109): chỉ kiểm định dạng và giới hạn, mã do app định nghĩa. */
@@ -86,6 +90,17 @@ export const AvatarDecorSchema = z.strictObject({
     )
     .max(AVATAR_DECOR_MAX_STICKERS, `Tối đa ${AVATAR_DECOR_MAX_STICKERS} phụ kiện`),
 });
+
+export class ChangeUsernameDto {
+  @ApiProperty({
+    minLength: USERNAME_MIN,
+    maxLength: USERNAME_MAX,
+    pattern: USERNAME_PATTERN.source,
+    example: 'khang_nguyen',
+    description: 'Gửi kèm @ hay chữ hoa cũng được, lưu chữ thường',
+  })
+  username!: string;
+}
 
 export class SetAvatarDto {
   @ApiProperty({ format: 'uuid', description: 'assetId của ảnh đã tải lên xong qua POST /media/uploads' }) mediaId!: string;

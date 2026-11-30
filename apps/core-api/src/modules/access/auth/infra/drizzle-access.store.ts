@@ -63,7 +63,8 @@ const mapUserRow = (row: UserRow): UserRecord => ({
   avatarDecor: row.avatarDecor,
 });
 
-const MAX_USERNAME_ATTEMPTS = 3;
+// Mỗi lần va chạm có ít nhất một request thắng, nên n request cùng tên cùng lúc cần tối đa n lần thử.
+const MAX_USERNAME_ATTEMPTS = 10;
 
 /** Lỗi unique của Postgres (23505); drizzle có thể bọc lỗi gốc trong cause. */
 function isUniqueViolation(err: unknown): boolean {

@@ -5,6 +5,7 @@ export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 30;
 /** Cùng mẫu với ràng buộc ck_users_username trong database. */
 export const USERNAME_PATTERN = /^[a-z0-9_][a-z0-9_.]{1,28}[a-z0-9_]$/;
+export const USERNAME_TAKEN_MESSAGE = 'Tên người dùng này đã có người dùng';
 /** Khi tên hiển thị không sinh được username (quá ngắn, toàn emoji, từ cấm). */
 export const FALLBACK_USERNAME = 'user';
 
