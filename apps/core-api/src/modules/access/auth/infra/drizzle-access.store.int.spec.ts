@@ -275,7 +275,8 @@ describe('DrizzleAccessStore trên Postgres thật (user tf_access)', () => {
 
   it('TF05C: mỗi ràng buộc check của users chặn đúng giá trị sai khi ghi thẳng SQL (bỏ qua API)', async () => {
     const insertUser = (columns: Record<string, unknown>) => {
-      const row = { email: `ck-${Math.random().toString(36).slice(2)}@example.com`, display_name: 'Ck', ...columns };
+      const suffix = Math.random().toString(36).slice(2);
+      const row = { email: `ck-${suffix}@example.com`, display_name: 'Ck', username: `ck_${suffix}`, ...columns };
       const keys = Object.keys(row);
       return pool.query(`insert into access.users (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(row));
     };
@@ -297,6 +298,9 @@ describe('DrizzleAccessStore trên Postgres thật (user tf_access)', () => {
       [{ phone: '1234567' }, 'ck_users_phone'],
       [{ phone: '+84 912345678' }, 'ck_users_phone'],
       [{ phone: '1234567890123456' }, 'ck_users_phone'],
+      [{ username: 'Bao_Le' }, 'ck_users_username'],
+      [{ username: '.bao' }, 'ck_users_username'],
+      [{ username: 'ab' }, 'ck_users_username'],
     ] as const) {
       expect(await violated(columns), JSON.stringify(columns)).toBe(constraint);
     }
