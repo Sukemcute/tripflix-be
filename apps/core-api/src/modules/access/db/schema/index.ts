@@ -23,6 +23,8 @@ export const users = accessSchema.table(
     // Trống với tài khoản chỉ đăng nhập bằng Google (TF059); đăng nhập bằng mật khẩu vào tài khoản này luôn lỗi chung.
     passwordHash: text('password_hash'),
     displayName: text('display_name').notNull(),
+    // @tên công khai, duy nhất, luôn chữ thường (luật ở account/domain/username.ts). Tài khoản cũ được sinh từ tên hiển thị.
+    username: text('username').notNull().unique('uq_users_username'),
     // Thông tin cá nhân (TF06M): chỉ chủ tài khoản xem/sửa qua /auth/me, không đưa lên event bus. Đều có thể trống.
     phone: text('phone'),
     dateOfBirth: date('date_of_birth', { mode: 'string' }),
@@ -52,6 +54,7 @@ export const users = accessSchema.table(
     check('ck_users_role', sql`${t.role} in ('member', 'moderator', 'superadmin')`),
     check('ck_users_status', sql`${t.status} in ('active', 'locked')`),
     check('ck_users_email_lowercase', sql`${t.email} = lower(${t.email})`),
+    check('ck_users_username', sql`${t.username} ~ '^[a-z0-9_][a-z0-9_.]{1,28}[a-z0-9_]$'`),
     check('ck_users_avatar_source', sql`${t.avatarSource} is null or ${t.avatarSource} in ('upload', 'google', 'none')`),
     check('ck_users_gender', sql`${t.gender} is null or ${t.gender} in ('male', 'female', 'other')`),
     check('ck_users_nationality', sql`${t.nationality} is null or ${t.nationality} ~ '^[A-Z]{2}$'`),
