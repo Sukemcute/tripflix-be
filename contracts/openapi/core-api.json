@@ -11863,6 +11863,11 @@
             "type": "string",
             "example": "Bảo Lê"
           },
+          "username": {
+            "type": "string",
+            "example": "bao_le",
+            "description": "@tên công khai, duy nhất"
+          },
           "followerCount": {
             "type": "number"
           },
@@ -11877,6 +11882,7 @@
         "required": [
           "id",
           "displayName",
+          "username",
           "followerCount",
           "followingCount",
           "likeCount"

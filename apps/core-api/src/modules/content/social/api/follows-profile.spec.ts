@@ -5,19 +5,19 @@ import { FollowsController } from './follows.controller.js';
 const USER = '018D9F10-1234-7000-8000-000000000001';
 const id = USER.toLowerCase();
 
-function build(names: Map<string, string>) {
+function build(authors: Map<string, { displayName: string; username: string; avatarUrl: string | null }>) {
   const follows = { countFor: vi.fn().mockResolvedValue({ followerCount: 3, followingCount: 2 }) };
   const posts = { sumPublicReactions: vi.fn().mockResolvedValue(42) };
-  const access = { getDisplayNames: vi.fn().mockResolvedValue(names) };
+  const access = { getPublicAuthors: vi.fn().mockResolvedValue(authors) };
   const controller = new FollowsController(follows as never, access as never, posts as never, {} as never);
   return { controller, follows, posts };
 }
 
 describe('GET /v1/users/:userId/profile', () => {
-  it('trả tên, số follow và tổng cảm xúc, id viết thường', async () => {
-    const { controller, follows, posts } = build(new Map([[id, 'Bảo Lê']]));
+  it('trả tên, username, số follow và tổng cảm xúc, id viết thường', async () => {
+    const { controller, follows, posts } = build(new Map([[id, { displayName: 'Bảo Lê', username: 'bao_le', avatarUrl: null }]]));
     await expect(controller.getProfile(USER)).resolves.toEqual({
-      id, displayName: 'Bảo Lê', followerCount: 3, followingCount: 2, likeCount: 42,
+      id, displayName: 'Bảo Lê', username: 'bao_le', followerCount: 3, followingCount: 2, likeCount: 42,
     });
     expect(follows.countFor).toHaveBeenCalledWith(id);
     expect(posts.sumPublicReactions).toHaveBeenCalledWith(id);

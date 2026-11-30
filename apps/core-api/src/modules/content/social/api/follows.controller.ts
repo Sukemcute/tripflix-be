@@ -18,6 +18,7 @@ class FollowStatusDto {
 class PublicProfileDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ example: 'Bảo Lê' }) displayName!: string;
+  @ApiProperty({ example: 'bao_le', description: '@tên công khai, duy nhất' }) username!: string;
   @ApiProperty() followerCount!: number;
   @ApiProperty() followingCount!: number;
   @ApiProperty({ description: 'Tổng cảm xúc trên các bài công khai của người này' }) likeCount!: number;
@@ -47,12 +48,12 @@ export class FollowsController {
   @ApiResponse({ status: 404, description: 'Không tìm thấy người dùng' })
   async getProfile(@Param('userId', ParseUUIDPipe) rawUserId: string): Promise<PublicProfileDto> {
     const userId = rawUserId.toLowerCase();
-    const displayName = (await this.access.getDisplayNames([userId])).get(userId);
-    if (!displayName) throw new NotFoundException('Không tìm thấy người dùng.');
+    const author = (await this.access.getPublicAuthors([userId])).get(userId);
+    if (!author) throw new NotFoundException('Không tìm thấy người dùng.');
     const [counts, likeCount] = await Promise.all([
       this.follows.countFor(userId), this.posts.sumPublicReactions(userId),
     ]);
-    return { id: userId, displayName, ...counts, likeCount };
+    return { id: userId, displayName: author.displayName, username: author.username, ...counts, likeCount };
   }
 
   @Get('users/:authorId/follow')
