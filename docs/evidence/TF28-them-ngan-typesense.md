@@ -70,8 +70,31 @@ Cách đọc bảng:
 
 - Image mới khởi động, thấy phiên bản schema khác, nên dựng ngay.
 - Collection mới `explore_49845684_1796024678986` có 44.053 tài liệu. Alias đã đổi, collection cũ đã xoá, không còn khoá Redis.
-- Lượt dựng mất 43,8 s, chạy cùng lúc job `suggest` dựng lúc khởi động.
-- Bấm dừng giữa lúc dựng mới chưa đo được trên bench: lần thử rơi đúng lúc job tự chạy khi khởi động. Trường hợp này có unit test ở PR #354 (`typesense-explore.store.spec.ts`).
+- Lượt dựng mất 43,8 s, chạy cùng lúc job `suggest` dựng lúc khởi động. Chạy riêng thì mất 18,4 s.
+
+**Dừng khẩn cấp khi đang dựng collection mới.**
+
+Cách đo:
+- Tạm cho core-api bench dùng một alias thử (`TYPESENSE_COLLECTION_ALIAS=explore_stoptest*`). Alias này chưa có collection, nên lượt nào cũng đi nhánh dựng mới.
+- Lượt tự chạy lúc khởi động bị dừng trước, để không lượt nào tạo được alias.
+- Trong lúc đo, `watch-collections.mjs` liệt kê collection mỗi 250 ms.
+- Đo xong thì trả alias về `explore` và xoá collection thử.
+
+| Bấm ở giây | Dừng hẳn sau | Kết quả | Collection dở |
+|---|---|---|---|
+| 1 / 4 / 8 / 12 | 1,0 / 2,0 / 2,0 / 2,0 s | cancelled | chưa tạo (đang đọc hoặc đang tính trong thread) |
+| 13 | 1,0 s | cancelled | chưa tạo |
+| 15 | 1,1 s | cancelled | đã tạo, 0 tài liệu → bị xoá |
+| 16 | 2,0 s | cancelled | chưa tạo (vòng đo đầu) |
+| 16,5 | 1,8 s | cancelled | đã tạo, đã nạp 1.000 tài liệu → bị xoá |
+| 17,5 | 0,6 s | cancelled | đã tạo, đã nạp 1.000 tài liệu → bị xoá |
+| 20 / 25 | — | succeeded | lượt đã xong ở giây 18,4, trước khi bấm |
+
+Sau mọi lượt bị dừng:
+- không còn collection dở nào;
+- alias thử không được tạo;
+- khoá Redis đã nhả, không còn advisory lock;
+- alias `explore` thật vẫn trỏ collection cũ.
 
 **Test:**
 
