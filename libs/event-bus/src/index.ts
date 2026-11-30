@@ -58,3 +58,21 @@ export {
   type EventHandler,
   type RedisStreamsConsumerOptions,
 } from './consumer.js';
+export {
+  createConsumerMetrics,
+  registerPipelineGauges,
+  type ConsumeOutcome,
+  type ConsumerMetrics,
+} from './metrics.js';
+export {
+  CONSUMER_ALIVE_MS,
+  CONSUMER_BUSY_MAX_MS,
+  isConsumerActive,
+  readPipelineSnapshot,
+  type ConsumerInfo,
+  type DeadLetterEntry,
+  type GroupInfo,
+  type PipelineSnapshot,
+  type ReadPipelineOptions,
+  type StreamHealth,
+} from './health.js';
