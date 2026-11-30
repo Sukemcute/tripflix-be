@@ -10,6 +10,7 @@ import { USER_ACTIVITY_STORE } from '../../user-activity/application/user-activi
 import { UserActivityRetentionJob } from '../../user-activity/jobs/user-activity-retention.job.js';
 import { AiUsageConsumer } from '../../ai-usage/consumers/ai-usage.consumer.js';
 import { TELEMETRY_ENV } from '../application/observability.service.js';
+import { BOOKING_FUNNEL_STORE } from '../../booking-funnel/application/booking-funnel.use-cases.js';
 
 describe('observability HTTP authorization', () => {
   let app: INestApplication;
@@ -42,6 +43,8 @@ describe('observability HTTP authorization', () => {
       .overrideProvider(USER_ACTIVITY_STORE)
       .useValue({})
       .overrideProvider(AI_INSIGHTS_STORE)
+      .useValue({})
+      .overrideProvider(BOOKING_FUNNEL_STORE)
       .useValue({})
       .overrideProvider(UserActivityRetentionJob)
       .useValue({})

@@ -4,12 +4,14 @@ import { CORE_ENV } from '../../../../platform/tokens.js';
 import { AI_INSIGHTS_STORE, type AiInsightsStore } from '../../ai-insights/application/ai-insights.store.js';
 import { USER_ACTIVITY_STORE, type UserActivityStore } from '../application/user-activity.use-cases.js';
 import { retentionCutoff } from '../domain/user-activity.js';
+import { BOOKING_FUNNEL_STORE, type BookingFunnelStore } from '../../booking-funnel/application/booking-funnel.use-cases.js';
 
 const HOUR_MS = 3_600_000;
 
 /**
  * Xoá hành vi quá 90 ngày và bỏ liên kết người dùng, cuộc trò chuyện, lượt chat ở chi phí AI quá 90 ngày, mỗi giờ một lần
- * (SCRUM-177, SCRUM-179). Số tổng chi phí AI vẫn giữ. Chỉ chạy khi APP_ROLE là worker hoặc all.
+ * (SCRUM-177, SCRUM-179), và xoá dòng phễu đặt chỗ quá 90 ngày (TF122). Số tổng chi phí AI vẫn giữ.
+ * Chỉ chạy khi APP_ROLE là worker hoặc all.
  */
 @Injectable()
 export class UserActivityRetentionJob implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -20,6 +22,7 @@ export class UserActivityRetentionJob implements OnApplicationBootstrap, OnAppli
     @Inject(CORE_ENV) private readonly env: CoreEnv,
     @Inject(USER_ACTIVITY_STORE) private readonly store: UserActivityStore,
     @Inject(AI_INSIGHTS_STORE) private readonly aiInsights: AiInsightsStore,
+    @Inject(BOOKING_FUNNEL_STORE) private readonly funnel: BookingFunnelStore,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -41,7 +44,9 @@ export class UserActivityRetentionJob implements OnApplicationBootstrap, OnAppli
       if (deleted > 0) this.logger.log(`Đã xoá ${deleted} dòng hành vi quá 90 ngày`);
       const unlinked = await this.aiInsights.unlinkBefore(cutoff);
       if (unlinked > 0) this.logger.log(`Đã bỏ liên kết người dùng ở ${unlinked} dòng chi phí AI quá 90 ngày`);
-      return deleted + unlinked;
+      const funnelDeleted = await this.funnel.purgeBefore(cutoff);
+      if (funnelDeleted > 0) this.logger.log(`Đã xoá ${funnelDeleted} dòng phễu đặt chỗ quá 90 ngày`);
+      return deleted + unlinked + funnelDeleted;
     } catch (err) {
       this.logger.error({ err }, 'Dọn dữ liệu hành vi lỗi, sẽ thử lại sau 1 giờ');
       return 0;

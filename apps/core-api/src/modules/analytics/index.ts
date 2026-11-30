@@ -2,3 +2,4 @@
 export { AnalyticsModule } from './analytics.module.js';
 export { UserActivityModule } from './user-activity/user-activity.module.js';
 export { AiInsightsModule } from './ai-insights/ai-insights.module.js';
+export { BookingFunnelModule } from './booking-funnel/booking-funnel.module.js';
