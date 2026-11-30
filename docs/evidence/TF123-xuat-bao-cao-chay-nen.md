@@ -1,7 +1,7 @@
 # TF123 — Xuất báo cáo chạy nền, chịu được 1.000 người cùng xuất (BE)
 
 - Jira: [SCRUM-195](https://tripflix.atlassian.net/browse/SCRUM-195) · Nhánh: `trang/TF123-xuat-bao-cao-chay-nen` · Người làm: Trang (dùng AI: có) · Ngày: 2026-11-30
-- Phụ thuộc PR #359 (TF122 sửa đo dây chuyền): nhánh tách từ nhánh đó vì cả hai đều thêm migration analytics.
+- Phụ thuộc PR #359 (TF122 sửa đo dây chuyền, đã merge vào develop): nhánh tách từ nhánh đó vì cả hai đều thêm migration analytics, sau đó đã merge develop mới nhất.
 - FE đi kèm: nhánh cùng tên ở `tripflix-fe`, evidence `docs/evidence/TF123-xuat-bao-cao-chay-nen.md`.
 
 ## Câu hỏi cần trả lời
