@@ -9,6 +9,10 @@
 - ingest: nghe mọi stream bằng group core-analytics, ghi lô vào events
 - marts: job 5 phút làm mới bảng mart_*
 - api: /api/analytics/* cho superadmin, moderator
+- booking-funnel (TF122): phễu Reels → bấm Đặt → đơn đã trả, bảng `booking_funnel_events` (có cả khách), `GET /api/analytics/booking-funnel`
+- observability: số HTTP từ Prometheus, trace từ Tempo, sức khoẻ dây chuyền sự kiện `GET /api/analytics/observability/pipeline` (TF122)
+
+Consumer `core-analytics` (một consumer duy nhất, `ai-usage/consumers/ai-usage.consumer.ts`) nghe stream ai, content, app-events, commerce.
 
 Chỉ nhận dữ liệu qua sự kiện, chỉ đọc bảng của mình. Pool kết nối giới hạn 3 để không chiếm kết nối của module khác.
 
