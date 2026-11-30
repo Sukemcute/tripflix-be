@@ -64,7 +64,7 @@ describe('typesense-schema & typesense-mapper', () => {
 });
 
 describe('ngăn recommend và payload', () => {
-  it('bins của bài thành place_bins / exp_bins; doc_json bỏ toàn văn và ngăn', () => {
+  it('bins của bài thành place_bins / exp_bins / cost_bins…; doc_json bỏ toàn văn và ngăn', () => {
     const obj: ExploreObject = {
       id: 'post:P2', refId: 'P2', kind: 'post', title: 'Ăn sáng ở Đà Lạt', text: 'toàn văn rất dài #dalat', place: 'Đà Lạt',
       bins: ['place:da-lat', 'place:lam-dong', 'exp:an_uong', 'cost:re'],
@@ -72,6 +72,8 @@ describe('ngăn recommend và payload', () => {
     const tsDoc = toTypesenseDocWithHash(indexDoc(obj, 'plans', 3));
     expect(tsDoc.place_bins).toEqual(['da-lat', 'lam-dong']);
     expect(tsDoc.exp_bins).toEqual(['an_uong']);
+    expect(tsDoc.cost_bins).toEqual(['re']);
+    expect(tsDoc.with_bins).toBeUndefined();
     expect(tsDoc.ord).toBe(3);
     const restored = typesenseDocToIndexedDoc(tsDoc);
     expect(restored.ord).toBe(3);

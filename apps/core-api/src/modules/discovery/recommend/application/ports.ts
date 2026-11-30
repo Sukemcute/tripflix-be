@@ -1,5 +1,6 @@
 import type { Candidate, CandidateSource, Kind, ProductBuildOutput, ProductType, PostBuildOutput, PostInteractionSample, PostMeta, RawRow, UserBuildOutput } from '../domain/contracts.js';
 import type { OrderCancellation } from '../domain/ingest/to-raw-rows.js';
+import type { TripStyle } from '../domain/candidates.js';
 import type { AlgoRow } from '../domain/registry.js';
 
 export const RECOMMEND_STORE = Symbol('RECOMMEND_STORE');
@@ -12,6 +13,8 @@ export interface TasteQuery {
   places: string[];
   /** Tag (đã bỏ dấu) người xem thích nhất, nặng trước. */
   tags: string[];
+  /** Kiểu chuyến (chi phí, đi cùng ai, độ dài); chiều nào rỗng thì không dùng. */
+  style?: TripStyle;
   postType: string | null;
   /** Chỉ bài có lịch trình (mode has_plan). */
   hasPlan: boolean;

@@ -684,7 +684,7 @@ describe('PostRecommendationUseCases', () => {
       const findPostIds = vi.fn(async () => ['t1', 'h01']);
       const { useCases, store } = setup({ taste: { findPostIds } });
       const page = await useCases.recommend(query({ limit: 30 }));
-      expect(findPostIds).toHaveBeenCalledWith({ places: ['da-lat'], tags: ['dalat'], postType: null, hasPlan: false, limitPerSource: 150 });
+      expect(findPostIds).toHaveBeenCalledWith({ places: ['da-lat'], tags: ['dalat'], style: { cost: [], with: [], len: [] }, postType: null, hasPlan: false, limitPerSource: 150 });
       expect(store.listCandidatesByIds).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }), ['t1', 'h01'], 'taste');
       expect(ids(page)).toContain('t1');
     });
