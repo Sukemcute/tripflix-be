@@ -35,6 +35,7 @@ import {
   EmailUpdateInputDto,
   EmailUpdatePreviewDto,
   EmailUpdatePublicationDto,
+  EmailUpdatePublicationPreviewDto,
   EmailUpdateSubscriptionDto,
   EmailUpdateSubscriptionSchema,
   EmailUpdateWorkspaceDto,
@@ -58,6 +59,13 @@ export class AdminEmailUpdateController {
   @ApiOkResponse({ type: EmailUpdateWorkspaceDto })
   getWorkspace() {
     return this.updates.getWorkspace();
+  }
+
+  @Get('history/:id/preview')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: EmailUpdatePublicationPreviewDto })
+  getPublicationPreview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.updates.getPublicationPreview(id);
   }
 
   @Post('images')

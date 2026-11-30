@@ -16,3 +16,9 @@
 - Bộ test dựng email kiểm tra Markdown, mẫu cũ, màu thương hiệu, logo, ảnh và liên kết. Bộ test Notification Service kiểm tra gửi từng người, lỗi SMTP và giao lại sự kiện.
 - Đã chạy migration trên PostgreSQL local từ trạng thái develop đã có phân quyền Admin. Tạo đủ năm bảng và chạy lại migration thành công.
 - Bộ kiểm tra Turbo cho Core API, Notification Service và contracts hoàn thành 19 tác vụ. Kiểm tra ranh giới module đạt.
+
+## Xem lại email đã phát hành
+
+- Endpoint chỉ đọc yêu cầu quyền superadmin và tìm theo ID của lần phát hành.
+- Khi phát hành mới, lưu HTML đã xếp hàng gửi trong JSONB của bản phát hành. Không cần migration. Với email cũ, dựng lại từ nội dung lưu trong lịch sử và báo bản dựng lại.
+- Ba ca Vitest kiểm tra HTML đã lưu, bản dựng lại và lỗi khi thiếu ID. Playwright kiểm tra mở lại email tính năng và Markdown, mã HTTP 401/404 và bản nháp đang soạn vẫn giữ nội dung.

@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { EMAIL_UPDATE_REQUESTED, EmailUpdateRequestedV1Schema } from '@tripflix/contracts';
 import { Transactional } from '@tripflix/db';
@@ -73,6 +79,17 @@ export class EmailUpdateUseCases {
     };
   }
 
+  async getPublicationPreview(
+    id: string,
+  ): Promise<{ subject: string; html: string; isReconstructed: boolean }> {
+    const publication = await this.repository.findPublication(id);
+    if (!publication) throw new NotFoundException('Không tìm thấy email đã phát hành.');
+    const { subject, renderedHtml } = publication.content;
+    if (renderedHtml !== undefined) return { subject, html: renderedHtml, isReconstructed: false };
+    const { html } = renderEmailUpdate(publication.template, publication.content, this.env.WEB_APP_URL);
+    return { subject, html, isReconstructed: true };
+  }
+
   async saveDraft(
     template: EmailUpdateTemplate,
     content: EmailUpdateContent,
@@ -125,16 +142,15 @@ export class EmailUpdateUseCases {
     if (!email.success) {
       throw new BadRequestException('Hãy điền đầy đủ thông tin email trước khi phát hành.');
     }
-    const recipientCount = await this.repository.enqueuePublication(
-      this.preview(template, email.data.content),
-    );
+    const message = this.preview(template, email.data.content);
+    const recipientCount = await this.repository.enqueuePublication(message);
     if (recipientCount === 0) {
       throw new ConflictException('Chưa có người dùng đủ điều kiện nhận email cập nhật.');
     }
     const publication = await this.repository.recordPublication({
       id: version,
       template,
-      content: email.data.content,
+      content: { ...email.data.content, renderedHtml: message.html },
       publishedBy: userId,
       recipientCount,
     });

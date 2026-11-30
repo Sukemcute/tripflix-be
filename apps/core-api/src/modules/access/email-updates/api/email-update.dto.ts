@@ -81,6 +81,10 @@ export class EmailUpdatePreviewDto {
   @ApiProperty() subject!: string;
 }
 
+export class EmailUpdatePublicationPreviewDto extends EmailUpdatePreviewDto {
+  @ApiProperty() isReconstructed!: boolean;
+}
+
 export class EmailUpdateAcceptedDto {
   @ApiProperty() accepted!: boolean;
 }

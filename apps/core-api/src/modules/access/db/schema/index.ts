@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, check, date, foreignKey, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { AvatarDecor } from '../../account/domain/avatar-decor.js';
 import type { TravelPreferences } from '../../account/domain/travel-preferences.js';
-import type { EmailUpdateContent, EmailUpdateTemplate } from '../../email-updates/domain/email-update.js';
+import type { EmailUpdateContent, EmailUpdatePublicationContent, EmailUpdateTemplate } from '../../email-updates/domain/email-update.js';
 import type { AdminModule } from '../../staff/domain/admin-modules.js';
 
 /** Mọi bảng của module access khai báo trong schema này. */
@@ -222,7 +222,7 @@ export const emailUpdateDrafts = accessSchema.table('email_update_drafts', {
 export const emailUpdatePublications = accessSchema.table('email_update_publications', {
   id: uuid('id').primaryKey(),
   template: text('template').$type<EmailUpdateTemplate>().notNull(),
-  content: jsonb('content').$type<EmailUpdateContent>().notNull(),
+  content: jsonb('content').$type<EmailUpdatePublicationContent>().notNull(),
   publishedBy: uuid('published_by').notNull(),
   recipientCount: integer('recipient_count').notNull(),
   createdAt: createdAtColumn(),

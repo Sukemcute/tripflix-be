@@ -57,6 +57,7 @@ export const EmailUpdateInputSchema = z.discriminatedUnion('template', [
 ]);
 
 export type EmailUpdateContent = z.infer<typeof EmailUpdateDraftContentSchema>;
+export type EmailUpdatePublicationContent = EmailUpdateContent & { renderedHtml?: string };
 
 const TRIPFLIX_ORANGE = '#BC331E';
 const TRIPFLIX_GREEN = '#006C63';
