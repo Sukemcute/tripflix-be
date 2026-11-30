@@ -19,7 +19,8 @@ export class TtlCache<T> {
     },
   ) {}
 
-  get(key: string, load: () => Promise<T>): Promise<T> {
+  /** `ttlMs` truyền vào thì dùng cho mục này thay hạn sống chung (TTL theo độ nóng, xem cache-ttl.ts). */
+  get(key: string, load: () => Promise<T>, ttlMs = this.options.ttlMs): Promise<T> {
     const now = this.options.now?.() ?? Date.now();
     const hit = this.entries.get(key);
     if (hit && hit.expiresAt > now) return hit.value;
@@ -37,13 +38,21 @@ export class TtlCache<T> {
         throw error;
       },
     );
-    this.entries.set(key, { expiresAt: now + this.options.ttlMs, value });
+    this.entries.set(key, { expiresAt: now + ttlMs, value });
     value.catch(() => {
       if (this.entries.get(key)?.value === value) this.entries.delete(key);
     });
     // Map giữ thứ tự thêm vào: vượt giới hạn thì bỏ mục cũ nhất để bộ nhớ không phình theo số kiểu tìm.
     trimOldest(this.entries, this.options.maxEntries);
     return value;
+  }
+
+  /**
+   * Bỏ mọi mục còn hạn (admin vừa sửa giá, số phòng): lần đọc sau đi lại nguồn. Giữ `lastGood` để database lỗi ngay sau đó
+   * vẫn trả được bản tốt gần nhất như trước.
+   */
+  clear(): void {
+    this.entries.clear();
   }
 
   private remember(key: string, value: T, at: number) {

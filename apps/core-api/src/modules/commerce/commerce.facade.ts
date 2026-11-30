@@ -6,14 +6,16 @@ import { addDays } from './inventory/domain/sales-rules.js';
 import type { AvailabilityResult, CatalogPage, CheckAvailabilityQuery, ListCatalogQuery } from './inventory/application/catalog-types.js';
 import { TtlCache } from './inventory/application/ttl-cache.js';
 import { isDatabaseUnavailable } from './inventory/api/database-unavailable.js';
+import { CommerceCacheInvalidator } from './inventory/application/cache-invalidator.js';
+import { WARM_TTL_MS, availabilityTtlMs } from './inventory/domain/cache-ttl.js';
 
 /**
  * Trang tìm khách sạn (discovery /stays) gọi hai hàm dưới mỗi lần tìm cho cả tỉnh. Cache ngắn để nhiều người tìm
  * cùng nơi, cùng ngày không đọc lại cùng dữ liệu. Danh mục (tên, ảnh, sao) ít đổi nên giữ lâu hơn; còn phòng và giá
- * chỉ để hiển thị, giữ 15 giây vì giữ chỗ luôn kiểm lại tồn kho thật nên không bán quá.
+ * chỉ để hiển thị, hạn sống theo độ nóng của ngày nhận phòng (cache-ttl.ts) vì giữ chỗ luôn kiểm lại tồn kho thật nên
+ * không bán quá. Admin sửa giá, số phòng thì CommerceCacheInvalidator bỏ cả hai cache.
  */
 const CATALOG_TTL_MS = 60_000;
-const AVAILABILITY_TTL_MS = 15_000;
 const MAX_CACHE_ENTRIES = 2_000;
 /** Database lỗi thì trang tìm vẫn trả kết quả tốt gần nhất, cũ tối đa 30 phút, thay vì báo lỗi. */
 const STALE_MS = 30 * 60_000;
@@ -29,7 +31,11 @@ export class CommerceFacade {
     @Inject(ORDER_STORE) private readonly orders: OrderStore,
     @Inject(TODAY) private readonly today: Today,
     @Inject(COMMERCE_CLOCK) private readonly clock: Clock,
-  ) {}
+    @Inject(CommerceCacheInvalidator) invalidator: CommerceCacheInvalidator,
+  ) {
+    invalidator.registerCache('facade.catalog', () => this.catalogCache.clear());
+    invalidator.registerCache('facade.availability', () => this.availabilityCache.clear());
+  }
 
   private readonly catalogCache = new TtlCache<CatalogPage>({
     ttlMs: CATALOG_TTL_MS,
@@ -39,7 +45,8 @@ export class CommerceFacade {
     canServeStale: isDatabaseUnavailable,
   });
   private readonly availabilityCache = new TtlCache<AvailabilityResult[]>({
-    ttlMs: AVAILABILITY_TTL_MS,
+    // Mặc định khi không truyền hạn sống; checkAvailability luôn truyền theo ngày nhận phòng.
+    ttlMs: WARM_TTL_MS,
     maxEntries: MAX_CACHE_ENTRIES,
     now: () => this.clock().getTime(),
     staleMs: STALE_MS,
@@ -68,6 +75,6 @@ export class CommerceFacade {
   /** Còn chỗ và giá mới nhất cho nhiều sản phẩm trong một lần gọi; giữ đúng thứ tự productIds. */
   checkAvailability(query: CheckAvailabilityQuery): Promise<AvailabilityResult[]> {
     const key = JSON.stringify([this.today(), query.productIds, query.checkIn, query.checkOut, query.adults, query.rooms]);
-    return this.availabilityCache.get(key, () => this.catalog.checkAvailability(query));
+    return this.availabilityCache.get(key, () => this.catalog.checkAvailability(query), availabilityTtlMs(query.checkIn, this.today()));
   }
 }
