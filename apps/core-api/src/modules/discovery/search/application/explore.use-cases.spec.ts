@@ -7,7 +7,7 @@ import { buildIndex } from '../domain/explore/build.js';
 import { RebuildExploreIndexJob } from '../jobs/rebuild-explore-index.job.js';
 import { IndexHealth } from '../jobs/index-health.js';
 import { MemoryExploreSource } from '../domain/explore/memory-source.js';
-import type { BuiltIndex } from '../domain/explore/types.js';
+import type { BuiltIndex, ExploreObject } from '../domain/explore/types.js';
 import type { QueryGramRow } from '../domain/explore/vocab-gaps.js';
 import { ExploreUseCases, hotelToObject, pointToObject, postToObject } from './explore.use-cases.js';
 import { PLACE_SEEDS } from '../domain/place-seeds.js';
@@ -55,10 +55,11 @@ class FakeStore extends MemoryExploreSource implements ExploreStore {
   constructor(private readonly live: BuiltIndex) {
     super(live);
   }
-  async replaceAll(index: BuiltIndex) {
+  async replaceAll(objects: readonly ExploreObject[]) {
+    const index = buildIndex(objects);
     this.saved = index;
     this.live.docs = [...index.docs];
-    return true;
+    return index.docs.length;
   }
   async deleteDocuments(ids: string[]) {
     const before = this.live.docs.length;

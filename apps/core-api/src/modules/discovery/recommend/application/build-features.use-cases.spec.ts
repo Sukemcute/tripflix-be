@@ -4,6 +4,8 @@ import { hotV0 } from '../domain/builders/hot.js';
 import { postProfileV1 } from '../domain/builders/post-profile.js';
 import { CAPTION_MODEL, EXP, EXP_DESCRIPTIONS } from '../domain/topics.js';
 import { BuildFeaturesUseCases } from './build-features.use-cases.js';
+import type { CpuTaskRunner } from '../../cpu-tasks/cpu-task-runner.js';
+import type { PostScoresPart } from '../../cpu-tasks/cpu-tasks.js';
 import type { RecommendCatalog, RecommendStore, TextEmbedder } from './ports.js';
 
 const NOW = new Date('2026-11-12T12:00:00Z');
@@ -114,17 +116,33 @@ describe('BuildFeaturesUseCases', () => {
       expect(store.setJobState).not.toHaveBeenCalledWith('build-features', expect.anything());
     });
 
-    it('post builder chạy qua runner được tiêm; phiên luôn được đóng', async () => {
+    it('post builder chạy qua CPU runner được tiêm (một lần cho mọi builder), điểm ghi ở luồng chính', async () => {
       const { store } = setup();
-      const close = vi.fn(async () => undefined);
-      const build = vi.fn(async () => [{ postId: 'p1', score: 3, features: {} }]);
-      const runner = { open: vi.fn(async () => ({ build, close })) };
+      const run = vi.fn(async (_key: string, input: { builderKeys: string[] }, options?: { onPart?: (part: PostScoresPart) => void }) => {
+        for (const key of input.builderKeys) options?.onPart?.({ key, ok: true, out: [{ postId: 'p1', score: 3, features: {} }] });
+      });
       const catalog = (setup() as unknown as { useCases: { catalog: RecommendCatalog } }).useCases.catalog;
-      await new BuildFeaturesUseCases(store as unknown as RecommendStore, catalog, undefined, runner).runCycle(NOW);
-      expect(runner.open).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ postId: 'p1' })]), NOW, undefined);
-      expect(build).toHaveBeenCalledWith(hotV0);
+      await new BuildFeaturesUseCases(store as unknown as RecommendStore, catalog, undefined, { run } as unknown as CpuTaskRunner).runCycle(NOW);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run).toHaveBeenCalledWith(
+        'recommend.postScores',
+        expect.objectContaining({ items: expect.arrayContaining([expect.objectContaining({ postId: 'p1' })]), now: NOW.toISOString(), builderKeys: ['hot@v0'] }),
+        expect.objectContaining({ signal: undefined }),
+      );
       expect(store.replacePostScores).toHaveBeenCalledWith('hot@v0', [{ postId: 'p1', score: 3, features: {}, postType: 'video' }]);
-      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('thread bị kill khi đang tính: ném lý do dừng, không ghi điểm', async () => {
+      const { store } = setup();
+      const controller = new AbortController();
+      const run = vi.fn(async () => {
+        controller.abort(new Error('Dừng khẩn cấp: thử'));
+        throw controller.signal.reason;
+      });
+      const catalog = (setup() as unknown as { useCases: { catalog: RecommendCatalog } }).useCases.catalog;
+      const useCases = new BuildFeaturesUseCases(store as unknown as RecommendStore, catalog, undefined, { run } as unknown as CpuTaskRunner);
+      await expect(useCases.runCycle(NOW, undefined, controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
+      expect(store.replacePostScores).not.toHaveBeenCalled();
     });
   });
 

@@ -1,8 +1,9 @@
 import { Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { randomUUID } from 'node:crypto';
+import { InProcessCpuTaskRunner, type CpuTaskRunner } from '../../cpu-tasks/cpu-task-runner.js';
 import type { ExploreStore } from '../application/ports.js';
-import type { BuiltIndex, CandidateFilter, CountRow, IndexedDoc } from '../domain/explore/types.js';
+import type { CandidateFilter, CountRow, ExploreObject, IndexedDoc } from '../domain/explore/types.js';
 import type { QueryGramRow } from '../domain/explore/vocab-gaps.js';
 import { ExploreStatsCache } from './explore-stats.cache.js';
 import { toTypesenseDocWithHash, typesenseDocToIndexedDoc, type TypesenseExploreDoc } from './typesense-mapper.js';
@@ -31,6 +32,7 @@ export class TypesenseExploreStore implements ExploreStore {
     private readonly queryGramsStore: Pick<ExploreStore, 'recordQueryGrams' | 'listQueryGrams' | 'purgeQueryGrams'>,
     private readonly redis: Pick<Redis, 'set' | 'eval'>,
     private readonly alias = 'explore',
+    private readonly cpu: CpuTaskRunner = new InProcessCpuTaskRunner(),
   ) {}
 
   counts(keys: ReadonlyArray<{ ns: string; key: string }>): Promise<CountRow[]> {
@@ -103,17 +105,38 @@ export class TypesenseExploreStore implements ExploreStore {
    * Đối soát chỉ mục với dữ liệu nguồn. Alias đang trỏ collection cùng phiên bản schema: chỉ ghi mục mới/đổi
    * (theo `content_hash`) và xoá mục không còn — lượng ghi tỉ lệ với số mục đổi, không phải cả chỉ mục.
    * Chưa có chỉ mục hoặc đổi schema: dựng collection mới rồi đổi alias (0 ms gián đoạn).
+   * Dựng chỉ mục, tính hash và nối NDJSON chạy trong worker_thread (`explore.typesensePlan`); ở đây chỉ còn đọc/ghi HTTP.
+   * Dừng khẩn cấp: cắt request đang chờ và kiểm giữa các lô; collection dựng dở bị xoá, alias vẫn trỏ chỉ mục cũ.
    */
-  async replaceAll(index: BuiltIndex, signal?: AbortSignal): Promise<boolean> {
+  async replaceAll(objects: readonly ExploreObject[], signal?: AbortSignal): Promise<number | null> {
     const token = randomUUID();
     const acquired = await this.redis.set(REBUILD_LOCK_KEY, token, 'PX', REBUILD_LOCK_MS, 'NX');
-    if (!acquired) return false;
+    if (!acquired) return null;
     try {
       const current = (await this.client.getAlias(this.alias))?.collection_name;
-      if (current?.startsWith(`${this.alias}_${EXPLORE_SCHEMA_VERSION}_`)) await this.reconcile(current, index, signal);
-      else await this.rebuild(index, signal);
-      await this.statsCache.save(index.counts);
-      return true;
+      const reconcileInto = current?.startsWith(`${this.alias}_${EXPLORE_SCHEMA_VERSION}_`) ? current : null;
+      const indexed = reconcileInto
+        ? (await this.client.exportDocuments<{ id: string; content_hash?: string }>(reconcileInto, 'id,content_hash', signal)).map(
+            (d): [string, string | undefined] => [d.id, d.content_hash],
+          )
+        : null;
+      const chunks: string[] = [];
+      const counts: CountRow[] = [];
+      const plan = await this.cpu.run(
+        'explore.typesensePlan',
+        { objects: objects as ExploreObject[], indexed },
+        {
+          signal,
+          onPart: (part) => {
+            if ('ndjson' in part) chunks.push(part.ndjson);
+            else if ('counts' in part) counts.push(...part.counts);
+          },
+        },
+      );
+      if (reconcileInto) await this.reconcile(reconcileInto, chunks, plan, signal);
+      else await this.rebuild(chunks, signal);
+      await this.statsCache.save(counts);
+      return plan.total;
     } finally {
       await this.redis.eval(UNLOCK_LUA, 1, REBUILD_LOCK_KEY, token).catch((err) => {
         this.logger.warn(`Nhả khoá Redis "${REBUILD_LOCK_KEY}" lỗi: ${(err as Error).message}`);
@@ -121,35 +144,28 @@ export class TypesenseExploreStore implements ExploreStore {
     }
   }
 
-  /** Dừng khẩn cấp: kiểm trước khi ghi; đã bắt đầu ghi thì ghi nốt (mỗi lần ghi là một mẻ upsert/xoá). */
-  private async reconcile(collection: string, index: BuiltIndex, signal?: AbortSignal): Promise<void> {
-    const indexed = new Map(
-      (await this.client.exportDocuments<{ id: string; content_hash?: string }>(collection, 'id,content_hash')).map((d) => [d.id, d.content_hash]),
-    );
-    const changed: Record<string, unknown>[] = [];
-    for (const d of index.docs) {
-      const doc = toTypesenseDocWithHash(d);
-      if (indexed.get(d.id) !== doc.content_hash) changed.push(doc as unknown as Record<string, unknown>);
-      indexed.delete(d.id);
-    }
-    const removed = [...indexed.keys()];
+  private async reconcile(
+    collection: string,
+    chunks: readonly string[],
+    plan: { total: number; changed: number; removed: string[] },
+    signal?: AbortSignal,
+  ): Promise<void> {
     signal?.throwIfAborted();
     await this.upsertSynonyms(collection);
-    if (changed.length) await this.client.importDocuments(collection, changed, 'upsert');
-    if (removed.length) await this.client.deleteDocumentsByIds(collection, removed);
-    this.logger.log(`Đối soát chỉ mục ${collection}: ghi ${changed.length}, xoá ${removed.length}, giữ nguyên ${index.docs.length - changed.length}`);
+    await this.client.importNdjson(collection, chunks, 'upsert', signal);
+    signal?.throwIfAborted();
+    if (plan.removed.length) await this.client.deleteDocumentsByIds(collection, plan.removed);
+    this.logger.log(`Đối soát chỉ mục ${collection}: ghi ${plan.changed}, xoá ${plan.removed.length}, giữ nguyên ${plan.total - plan.changed}`);
   }
 
-  /** Dừng khẩn cấp trước khi đổi alias: xoá collection dựng dở, alias vẫn trỏ chỉ mục cũ. */
-  private async rebuild(index: BuiltIndex, signal?: AbortSignal): Promise<void> {
+  private async rebuild(chunks: readonly string[], signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     const nextCollection = `${this.alias}_${EXPLORE_SCHEMA_VERSION}_${Date.now()}`;
     let swapped = false;
     try {
       await this.client.createCollection(buildExploreCollectionSchema(nextCollection));
       await this.upsertSynonyms(nextCollection);
-      const docs = index.docs.map((d) => toTypesenseDocWithHash(d) as unknown as Record<string, unknown>);
-      signal?.throwIfAborted();
-      await this.client.importDocuments(nextCollection, docs, 'create');
+      await this.client.importNdjson(nextCollection, chunks, 'create', signal);
       signal?.throwIfAborted();
       await this.client.upsertAlias(this.alias, nextCollection);
       swapped = true;
