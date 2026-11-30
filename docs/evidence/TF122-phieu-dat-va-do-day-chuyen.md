@@ -48,7 +48,8 @@
 ## Kết quả kiểm tra
 
 - `pnpm turbo run lint typecheck test --affected`: 49/49 task pass.
-  - core-api: 213 file test pass, 2 bỏ qua (có sẵn); 3347 test pass, 4 bỏ qua.
+  - core-api, lần chạy cuối (`pnpm test`): 214 file test pass, 2 bỏ qua (có sẵn); 3352 test pass, 4 bỏ qua.
+  - Một lần chạy chung bằng turbo: `content/db/seed/reels/generate-reels.spec.ts` quá thời gian chờ 5 giây khi máy đang tải nặng. Chạy riêng thì 7/7 pass, chạy lại cả bộ cũng pass. Test này không thuộc TF122.
   - notification-service: 159 test pass. video-worker: 53 test pass.
 - `pnpm lint`, gồm kiểm tra ranh giới module: không vi phạm.
 - `pnpm contracts:build`: đã commit `contracts/openapi/core-api.json`.
