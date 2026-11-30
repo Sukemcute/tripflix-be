@@ -27,10 +27,12 @@ export interface ProductBuildResult {
   failedBuilders: string[];
 }
 
-async function readAll<T>(page: (cursor: string | null) => Promise<{ items: T[]; nextCursor: string | null }>): Promise<T[]> {
+/** Đọc hết các trang; `signal` (dừng khẩn cấp) được kiểm trước mỗi trang. */
+async function readAll<T>(page: (cursor: string | null) => Promise<{ items: T[]; nextCursor: string | null }>, signal?: AbortSignal): Promise<T[]> {
   const all: T[] = [];
   let cursor: string | null = null;
   for (let i = 0; i < MAX_CATALOG_PAGES; i += 1) {
+    signal?.throwIfAborted();
     const next = await page(cursor);
     all.push(...next.items);
     cursor = next.nextCursor;
@@ -55,18 +57,21 @@ export class BuildProductFeaturesUseCases {
     @Inject(PLACES_STORE) private readonly places: Pick<PlacesStore, 'listPoints'>,
   ) {}
 
-  /** null = worker khác đang dựng, bỏ lượt. */
-  runCycle(now = new Date()): Promise<ProductBuildResult | null> {
-    return this.store.withLock(LOCK, () => this.build(now));
+  /**
+   * null = worker khác đang dựng, bỏ lượt. `signal` (admin dừng khẩn cấp): kiểm giữa các trang đọc và trước mỗi lần ghi;
+   * dừng thì ném lý do dừng (không ghi builder là lỗi), hồ sơ đã ghi trước đó giữ nguyên.
+   */
+  runCycle(now = new Date(), signal?: AbortSignal): Promise<ProductBuildResult | null> {
+    return this.store.withLock(LOCK, () => this.build(now, signal));
   }
 
-  private async build(now: Date): Promise<ProductBuildResult> {
+  private async build(now: Date, signal?: AbortSignal): Promise<ProductBuildResult> {
     const failedBuilders: string[] = [];
     const bookings = await this.features.countProductBookings(now);
     const booked = (productIds: string[]) => productIds.reduce((sum, id) => sum + (bookings.get(id) ?? 0), 0);
 
-    const hotels = await this.runBuilder(HOTEL_BUILDER.key, 'hotel', now, failedBuilders, async () => {
-      const [sources, points] = await Promise.all([readAll((c) => this.catalog.listHotelProfiles(c)), this.places.listPoints()]);
+    const hotels = await this.runBuilder(HOTEL_BUILDER.key, 'hotel', now, failedBuilders, signal, async () => {
+      const [sources, points] = await Promise.all([readAll((c) => this.catalog.listHotelProfiles(c), signal), this.places.listPoints()]);
       return HOTEL_BUILDER.build(
         {
           hotels: sources.map((h) => ({
@@ -86,8 +91,8 @@ export class BuildProductFeaturesUseCases {
       );
     });
 
-    const flights = await this.runBuilder(FLIGHT_BUILDER.key, 'flight', now, failedBuilders, async () => {
-      const sources = await readAll((c) => this.catalog.listFlightProfiles(c));
+    const flights = await this.runBuilder(FLIGHT_BUILDER.key, 'flight', now, failedBuilders, signal, async () => {
+      const sources = await readAll((c) => this.catalog.listFlightProfiles(c), signal);
       return FLIGHT_BUILDER.build({ flights: sources.map(({ cabinProductIds, ...f }) => ({ ...f, bookings30d: booked(cabinProductIds) })) }, now);
     });
 
@@ -95,15 +100,26 @@ export class BuildProductFeaturesUseCases {
   }
 
   /** Trả số sản phẩm đã dựng (0 khi lỗi hoặc danh mục rỗng: giữ hồ sơ cũ thay vì xoá sạch). */
-  private async runBuilder(key: string, productType: ProductType, now: Date, failed: string[], build: () => Promise<ProductBuildOutput[]>): Promise<number> {
+  private async runBuilder(
+    key: string,
+    productType: ProductType,
+    now: Date,
+    failed: string[],
+    signal: AbortSignal | undefined,
+    build: () => Promise<ProductBuildOutput[]>,
+  ): Promise<number> {
     const builder = productType === 'hotel' ? HOTEL_BUILDER : FLIGHT_BUILDER;
     try {
+      signal?.throwIfAborted();
       const out = await build();
       for (const o of out) builder.featuresSchema.parse(o.features);
+      signal?.throwIfAborted();
       if (out.length) await this.features.replaceProductFeatures(key, productType, out);
       await this.store.setJobState(key, { lastRunAt: now, lastError: null });
       return out.length;
     } catch (error) {
+      // Dừng khẩn cấp không phải lỗi builder: ném tiếp để cả lượt dừng, không ghi lastError.
+      if (signal?.aborted) throw error;
       failed.push(key);
       await this.store.setJobState(key, { lastRunAt: now, lastError: (error as Error).message.slice(0, 2000) });
       this.logger.error({ builder: key, err: error }, `Builder ${key} lỗi, giữ hồ sơ cũ`);

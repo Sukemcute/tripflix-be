@@ -39,10 +39,12 @@ export interface BuildCycleResult {
   failedBuilders: string[];
 }
 
-async function readAll<T>(page: (cursor: string | null) => Promise<{ items: T[]; nextCursor: string | null }>): Promise<T[]> {
+/** Đọc hết các trang; `signal` (dừng khẩn cấp) được kiểm trước mỗi trang. */
+async function readAll<T>(page: (cursor: string | null) => Promise<{ items: T[]; nextCursor: string | null }>, signal?: AbortSignal): Promise<T[]> {
   const all: T[] = [];
   let cursor: string | null = null;
   do {
+    signal?.throwIfAborted();
     const next = await page(cursor);
     all.push(...next.items);
     cursor = next.nextCursor;
@@ -118,7 +120,7 @@ export class BuildFeaturesUseCases {
    * Gắn content.captionExp cho từng bài (đầu vào nguồn caption của bins.ts). Bài mới trước: nhúng chưa kịp thì bài cũ
    * chờ chu kỳ sau. Đọc vector theo lô và bỏ ngay sau khi so với mô tả ngăn. Lỗi gì cũng chỉ mất nguồn caption, job chạy tiếp.
    */
-  private async resolveCaptionBins(postsNewestFirst: Array<{ content: PostContent | undefined }>): Promise<void> {
+  private async resolveCaptionBins(postsNewestFirst: Array<{ content: PostContent | undefined }>, signal?: AbortSignal): Promise<void> {
     if (!this.embedder) return;
     try {
       const descriptions = (await this.vectorsOf([...EXP_DESCRIPTION_TEXTS], EXP_DESCRIPTION_TEXTS.length)).vectors;
@@ -135,6 +137,7 @@ export class BuildFeaturesUseCases {
       const captions = [...byCaption.keys()];
       let budget = EMBED_PER_CYCLE;
       for (let i = 0; i < captions.length; i += VECTOR_READ_CHUNK) {
+        signal?.throwIfAborted();
         const { vectors, embedded } = await this.vectorsOf(captions.slice(i, i + VECTOR_READ_CHUNK), budget);
         budget -= embedded;
         for (const [caption, vector] of vectors) {
@@ -143,13 +146,15 @@ export class BuildFeaturesUseCases {
         }
       }
     } catch (err) {
+      // Dừng khẩn cấp không phải lỗi nguồn caption: ném tiếp để cả lượt dừng.
+      if (signal?.aborted) throw err;
       this.logger.warn(`Không lấy được vector caption, bỏ nguồn caption: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   /**
-   * null = worker khác đang chạy hoặc content tạm rỗng, bỏ lượt. `signal` (admin dừng khẩn cấp) được kiểm trước mỗi bước ghi
-   * và giữa các lô người dùng; post builder đang tính trong worker_thread thì bị cắt ngay. Phần đã ghi trước đó giữ nguyên.
+   * null = worker khác đang chạy hoặc content tạm rỗng, bỏ lượt. `signal` (admin dừng khẩn cấp) được kiểm giữa các trang đọc,
+   * giữa các lô vector caption, trước mỗi bước ghi và giữa các lô người dùng; post builder đang tính trong worker_thread thì bị cắt ngay. Phần đã ghi trước đó giữ nguyên.
    */
   runCycle(now = new Date(), budgetMs = BUILD_BUDGET_MS, signal?: AbortSignal): Promise<BuildCycleResult | null> {
     return this.store.withLock(LOCK, () => this.build(now, Date.now() + budgetMs, signal)).then((r) => r ?? null);
@@ -157,8 +162,8 @@ export class BuildFeaturesUseCases {
 
   private async build(now: Date, deadline: number, signal?: AbortSignal): Promise<BuildCycleResult | null> {
     const [sourcePosts, hotels] = await Promise.all([
-      readAll((c) => this.catalog.listPosts(c)),
-      readAll((c) => this.catalog.listHotelProvinces(c)),
+      readAll((c) => this.catalog.listPosts(c), signal),
+      readAll((c) => this.catalog.listHotelProvinces(c), signal),
     ]);
     const hotelProvinces = new Map(hotels.map((h) => [h.id, h.provinceSlug]));
     const completenessById = new Map<string, number>();
@@ -201,7 +206,8 @@ export class BuildFeaturesUseCases {
     const needsVectors = [...postBuilders, ...userBuilders].some((b) => b.needsVectors);
     if (needsVectors) {
       const newestFirst = [...sourcePosts].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-      await this.resolveCaptionBins(newestFirst.map((p) => ({ content: contentById.get(p.id) })));
+      await this.resolveCaptionBins(newestFirst.map((p) => ({ content: contentById.get(p.id) })), signal);
+      signal?.throwIfAborted();
     }
     const [counts, samples] = await Promise.all([
       this.store.countPostInteractions(now),

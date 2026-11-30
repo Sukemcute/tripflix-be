@@ -45,7 +45,7 @@ function setup(opts: { hotels: HotelProfileSource[]; flights?: FlightProfileSour
   };
   const point = (name: string, kind: PointOfInterestSeed['kind']): PointOfInterestSeed => ({ id: name, name, kind, lat: 12.251, lng: 109.19, cityId: 'nha-trang', tags: [], popularity: 0 });
   const places = { listPoints: () => Promise.resolve([point('Tháp Bà', 'see'), point('Nhà nghỉ', 'lodging')]) };
-  return { useCases: new BuildProductFeaturesUseCases(store, features, catalog, places), saved, setJobState };
+  return { useCases: new BuildProductFeaturesUseCases(store, features, catalog, places), saved, setJobState, catalog, places };
 }
 
 describe('BuildProductFeaturesUseCases.runCycle', () => {
@@ -71,5 +71,33 @@ describe('BuildProductFeaturesUseCases.runCycle', () => {
     expect(await useCases.runCycle()).toEqual({ hotels: 0, flights: 1, failedBuilders: ['hotel_profile@v0'] });
     expect(setJobState).toHaveBeenCalledWith('hotel_profile@v0', expect.objectContaining({ lastError: 'db down' }));
     expect(saved.map((s) => s.type)).toEqual(['flight']);
+  });
+
+  it('dừng khẩn cấp giữa các trang khách sạn: ném lý do dừng, không đọc trang sau, không ghi, không coi là builder lỗi', async () => {
+    const { useCases, saved, setJobState, catalog } = setup({ hotels: [hotel('H1', []), hotel('H2', [])], flights: [flight('F1', [])] });
+    const controller = new AbortController();
+    const listHotels = vi.spyOn(catalog, 'listHotelProfiles');
+    listHotels.mockImplementationOnce(async () => {
+      controller.abort(new Error('Dừng khẩn cấp: thử'));
+      return { items: [hotel('H1', [])], nextCursor: '1' };
+    });
+    const listFlights = vi.spyOn(catalog, 'listFlightProfiles');
+    await expect(useCases.runCycle(new Date(), controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
+    expect(listHotels).toHaveBeenCalledTimes(1);
+    expect(listFlights).not.toHaveBeenCalled();
+    expect(saved).toEqual([]);
+    expect(setJobState).not.toHaveBeenCalled();
+  });
+
+  it('dừng khẩn cấp sau khi tính xong, trước khi ghi: không ghi hồ sơ', async () => {
+    const { useCases, saved, setJobState, places } = setup({ hotels: [hotel('H1', [])] });
+    const controller = new AbortController();
+    vi.spyOn(places, 'listPoints').mockImplementationOnce(async () => {
+      controller.abort(new Error('Dừng khẩn cấp: thử'));
+      return [];
+    });
+    await expect(useCases.runCycle(new Date(), controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
+    expect(saved).toEqual([]);
+    expect(setJobState).not.toHaveBeenCalled();
   });
 });
