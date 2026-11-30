@@ -9101,6 +9101,168 @@
           "analytics"
         ]
       }
+    },
+    "/api/analytics/exports": {
+      "post": {
+        "description": "Cùng loại và cùng khoảng ngày với yêu cầu đang chạy (hoặc file vừa xong) thì dùng chung, không tạo job mới. Hàng đợi đầy trả 503, có quá nhiều file chưa xong trả 429; cả hai kèm header Retry-After.",
+        "operationId": "ReportExportsController_request",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestExportBodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestExportResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số sai, quá 90 ngày, hoặc synthetic chưa bật"
+          },
+          "429": {
+            "description": "Bạn có quá nhiều file chưa xuất xong"
+          },
+          "503": {
+            "description": "Hàng đợi xuất đầy"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Xin xuất một file báo cáo; trả ngay, file tạo ở nền",
+        "tags": [
+          "analytics"
+        ]
+      },
+      "get": {
+        "operationId": "ReportExportsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportExportListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "File xuất của tôi, mới nhất trước",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/exports/{id}": {
+      "get": {
+        "operationId": "ReportExportsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportExportDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không có, hoặc không phải file mình xin"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trạng thái và tiến độ một file xuất",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/exports/{id}/download": {
+      "get": {
+        "operationId": "ReportExportsController_download",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDownloadDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không có, hoặc không phải file mình xin"
+          },
+          "409": {
+            "description": "File chưa xong, lỗi, hoặc đã hết hạn"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link tải file (S3 ký sẵn, 15 phút)",
+        "tags": [
+          "analytics"
+        ]
+      }
     }
   },
   "info": {
@@ -21371,6 +21533,206 @@
           "rates",
           "daily",
           "topPosts"
+        ]
+      },
+      "RequestExportBodyDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "booking_funnel",
+              "user_activity",
+              "ai_usage",
+              "synthetic"
+            ],
+            "example": "booking_funnel",
+            "description": "synthetic chỉ dùng khi đo tải"
+          },
+          "from": {
+            "type": "string",
+            "example": "2026-11-01",
+            "description": "Ngày giờ Việt Nam. Mặc định 7 ngày tới to"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Ngày giờ Việt Nam, gồm cả ngày này. Mặc định hôm nay"
+          },
+          "rows": {
+            "type": "number",
+            "example": 100000,
+            "maximum": 2000000,
+            "description": "Chỉ loại synthetic"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "ExportParamsDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-01"
+          },
+          "to": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-30"
+          },
+          "rows": {
+            "type": "number",
+            "nullable": true,
+            "description": "Số dòng (synthetic)"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "rows"
+        ]
+      },
+      "ReportExportDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "booking_funnel",
+              "user_activity",
+              "ai_usage",
+              "synthetic"
+            ]
+          },
+          "params": {
+            "$ref": "#/components/schemas/ExportParamsDto"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "expired"
+            ]
+          },
+          "attempts": {
+            "type": "number",
+            "description": "Số lần đã chạy (gồm lần đang chạy)"
+          },
+          "progressRows": {
+            "type": "number",
+            "description": "Số dòng đã ghi"
+          },
+          "expectedRows": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tổng số dòng nếu biết trước"
+          },
+          "rowCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "fileBytes": {
+            "type": "number",
+            "nullable": true,
+            "description": "Dung lượng nén (byte)"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Lỗi lần chạy gần nhất"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sau thời điểm này file bị xoá"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "params",
+          "status",
+          "attempts",
+          "progressRows",
+          "expectedRows",
+          "rowCount",
+          "fileName",
+          "fileBytes",
+          "error",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "expiresAt"
+        ]
+      },
+      "RequestExportResponseDto": {
+        "type": "object",
+        "properties": {
+          "export": {
+            "$ref": "#/components/schemas/ReportExportDto"
+          },
+          "deduplicated": {
+            "type": "boolean",
+            "description": "true: dùng chung file với yêu cầu trước, không tạo job mới"
+          }
+        },
+        "required": [
+          "export",
+          "deduplicated"
+        ]
+      },
+      "ReportExportListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Tối đa 50 file mới nhất",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportExportDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ExportDownloadDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Link S3 ký sẵn"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
         ]
       }
     }

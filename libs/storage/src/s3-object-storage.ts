@@ -1,7 +1,9 @@
 import { Readable } from 'node:stream';
 import {
+  AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -10,21 +12,29 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
+  DEFAULT_STREAM_PART_SIZE_BYTES,
+  MIN_PART_SIZE_BYTES,
   ObjectNotFoundError,
   UploadExpiredError,
   UploadIncompleteError,
   buildCdnUrl,
+  chunkIntoParts,
   joinKeyPrefix,
   type CompleteMultipartUploadInput,
   type CreateMultipartUploadInput,
+  type GetDownloadUrlInput,
   type ObjectStorage,
   type PutObjectInput,
   type SignUploadPartInput,
+  type UploadStreamInput,
+  type UploadStreamResult,
 } from './object-storage.js';
 
 const UPLOAD_EXPIRED_ERROR_NAMES = new Set(['NoSuchUpload']);
 const UPLOAD_INCOMPLETE_ERROR_NAMES = new Set(['InvalidPart', 'InvalidPartOrder', 'EntityTooSmall']);
 const OBJECT_NOT_FOUND_ERROR_NAMES = new Set(['NoSuchKey', 'NotFound']);
+/** Số phần gửi cùng lúc khi ghi theo dòng chảy: RAM giữ tối đa chừng này phần cộng một phần đang gom. */
+const MAX_PARTS_IN_FLIGHT = 2;
 
 export interface S3ObjectStorageOptions {
   region: string;
@@ -137,6 +147,105 @@ export class S3ObjectStorage implements ObjectStorage {
       }
       throw error;
     }
+  }
+
+  /**
+   * File nhỏ hơn một phần thì PutObject một lần. Lớn hơn thì multipart, tối đa MAX_PARTS_IN_FLIGHT phần gửi cùng lúc;
+   * vòng đọc chờ khi đủ số phần đang gửi, nên dòng chảy phía trước tự chậm lại (backpressure).
+   */
+  async uploadStream({
+    key,
+    body,
+    contentType,
+    contentEncoding,
+    partSizeBytes = DEFAULT_STREAM_PART_SIZE_BYTES,
+  }: UploadStreamInput): Promise<UploadStreamResult> {
+    if (partSizeBytes < MIN_PART_SIZE_BYTES) throw new Error(`partSizeBytes phải từ ${MIN_PART_SIZE_BYTES}`);
+    const parts = chunkIntoParts(body, partSizeBytes)[Symbol.asyncIterator]();
+    const first = await parts.next();
+    if (first.done || first.value.byteLength < partSizeBytes) {
+      const single = first.done ? Buffer.alloc(0) : first.value;
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: single,
+          ContentType: contentType,
+          ContentEncoding: contentEncoding,
+        }),
+      );
+      return { bytes: single.byteLength };
+    }
+
+    const created = await this.client.send(
+      new CreateMultipartUploadCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ContentType: contentType,
+        ContentEncoding: contentEncoding,
+      }),
+    );
+    const uploadId = created.UploadId;
+    if (!uploadId) throw new Error(`S3 không trả về UploadId cho ${key}`);
+
+    const done: { PartNumber: number; ETag: string }[] = [];
+    const inFlight = new Set<Promise<void>>();
+    let bytes = 0;
+    let partNumber = 0;
+    const sendPart = (body: Buffer) => {
+      const number = ++partNumber;
+      bytes += body.byteLength;
+      const task = this.client
+        .send(new UploadPartCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId, PartNumber: number, Body: body }))
+        .then((response) => {
+          if (!response.ETag) throw new Error(`S3 không trả về ETag cho phần ${number} của ${key}`);
+          done.push({ PartNumber: number, ETag: response.ETag });
+        })
+        .finally(() => inFlight.delete(task));
+      inFlight.add(task);
+    };
+
+    try {
+      sendPart(first.value);
+      for (let next = await parts.next(); !next.done; next = await parts.next()) {
+        if (inFlight.size >= MAX_PARTS_IN_FLIGHT) await Promise.race(inFlight);
+        sendPart(next.value);
+      }
+      await Promise.all(inFlight);
+      await this.client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket: this.bucket,
+          Key: key,
+          UploadId: uploadId,
+          MultipartUpload: { Parts: [...done].sort((a, b) => a.PartNumber - b.PartNumber) },
+        }),
+      );
+      return { bytes };
+    } catch (error) {
+      // Đợi các phần đang gửi dừng hẳn rồi mới huỷ, không thì phần đến sau lại tạo ra dữ liệu mồ côi.
+      await Promise.allSettled(inFlight);
+      await this.client
+        .send(new AbortMultipartUploadCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId }))
+        .catch(() => undefined);
+      throw error;
+    }
+  }
+
+  getDownloadUrl({ key, expiresInSeconds, fileName }: GetDownloadUrlInput): Promise<string> {
+    const asciiName = fileName.replace(/[^\w.-]/g, '_');
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentDisposition: `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      }),
+      { expiresIn: expiresInSeconds },
+    );
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
   async putObject({ key, body, contentType, cacheControl }: PutObjectInput): Promise<void> {
