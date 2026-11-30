@@ -108,6 +108,33 @@ Bench local (`tools/discovery-load/compose.bench.yaml`, cpuset 0–3), image `tr
 - khoá Redis `discovery:explore:rebuild-lock` đã được nhả;
 - Typesense chỉ còn đúng collection mà alias `explore` trỏ tới.
 
+**Chất lượng search và recommend không đổi.**
+
+Cách đo:
+- Hai image cùng gốc: `8d78da8` (gốc của nhánh) và nhánh này, chạy trên cùng DB bench.
+- Image gốc chạy hai lượt liền nhau (base1, base2) để đo phần số liệu tự trôi theo thời gian. Image nhánh chạy một lượt ngay sau.
+- Mỗi lượt chạy trọn `explore` và `recommend_build`, rồi chụp lại:
+  - 50 câu của bộ đo TF13 qua `POST /api/search` (cách hiểu câu, top 10 mỗi vùng, total) và `POST /api/search/posts` (top 20);
+  - toàn bộ `recommend_post_scores`, `recommend_user_features`, `recommend_product_features`.
+
+| Đầu ra | base1 → base2 | base2 → nhánh |
+|---|---|---|
+| 50 câu search: kết quả khác | 0 | 0 |
+| Chỉ mục Typesense: đối soát ghi / xoá | 0 / 0 trên 44.053 | 0 / 0 trên 44.053 |
+| Điểm bài (`hot@v0..v2`, `post_profile@v1`): chênh lớn nhất | 0 | 0 |
+| Số dòng mỗi builder, dòng chỉ có ở một bên | bằng nhau, 0 | bằng nhau, 0 |
+| Đặc trưng sản phẩm (khách sạn, chuyến bay): dòng khác | 0 | 0 |
+| Trường `features` lệch | chỉ `ageHours` và trọng số suy giảm theo thời gian của `trip_profile` | giống bên trái; không bản ghi nào khác bộ khoá |
+
+- Cột phải lệch nhiều dòng hơn cột trái vì hai lượt cách nhau khoảng 3 phút, trong khi hai lượt base chỉ cách nhau khoảng 1 phút.
+- `trip_profile` là user builder: nó vẫn chạy ở luồng chính và nhánh này không sửa.
+
+Bộ đo offline cũng chạy lại trên nhánh:
+- `recommend-eval.spec.ts` sinh lại `report.md` trùng khớp bản đã commit.
+- `SEARCH_BENCH=1 typo-bench` chạy được.
+
+Nhánh không sửa `recommend/domain`, `search/domain` hay thư mục `eval`. Công cụ đo nằm ngoài repo (`tools/discovery-load/quality-snapshot.mjs`, `quality-db.sh`, `quality-compare.py`).
+
 **Test:**
 
 - `npx tsc --noEmit -p tsconfig.json` (core-api): sạch.
