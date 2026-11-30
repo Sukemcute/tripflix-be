@@ -30,6 +30,7 @@
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
+    "@opentelemetry/api": "catalog:",
     "@tripflix/auth": "workspace:*",
     "@tripflix/config": "workspace:*",
     "@tripflix/contracts": "workspace:*",

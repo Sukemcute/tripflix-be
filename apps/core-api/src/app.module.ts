@@ -5,6 +5,7 @@ import {
   AiInsightsModule,
   AnalyticsModule,
   BookingFunnelModule,
+  ReportExportModule,
   UserActivityModule,
 } from './modules/analytics/index.js';
 import { CommerceModule } from './modules/commerce/index.js';
@@ -28,6 +29,7 @@ import { PlatformModule } from './platform/platform.module.js';
     UserActivityModule,
     AiInsightsModule,
     BookingFunnelModule,
+    ReportExportModule,
   ],
 })
 export class AppModule {}
