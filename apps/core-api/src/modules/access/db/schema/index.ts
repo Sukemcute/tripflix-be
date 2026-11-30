@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, check, date, foreignKey, index, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { AvatarDecor } from '../../account/domain/avatar-decor.js';
 import type { TravelPreferences } from '../../account/domain/travel-preferences.js';
+import type { AdminModule } from '../../staff/domain/admin-modules.js';
 
 /** Mọi bảng của module access khai báo trong schema này. */
 export const accessSchema = pgSchema('access');
@@ -37,6 +38,7 @@ export const users = accessSchema.table(
     termsVersion: text('terms_version'),
     termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
     role: text('role').notNull().default('member'),
+    extraAdminModules: text('extra_admin_modules').$type<AdminModule>().array(),
     status: text('status').notNull().default('active'),
     // Thời điểm chủ tài khoản chứng minh sở hữu email (TF05D): bấm link xác thực, đặt lại mật khẩu qua email,
     // hoặc đăng nhập Google. Trống: chưa xác thực, chưa được đăng bài, bình luận.
@@ -56,6 +58,11 @@ export const users = accessSchema.table(
     index('idx_users_role').on(t.role).where(sql`${t.role} <> 'member'`),
   ],
 );
+
+export const adminRoleModules = accessSchema.table('admin_role_modules', {
+  role: text('role').primaryKey(),
+  modules: text('modules').$type<AdminModule>().array().notNull(),
+});
 
 /**
  * Mỗi lần đăng nhập trên một thiết bị là một phiên. id chính là claim sid trong access token.
