@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MIX_REELS_DEFAULT_EVERY, mixReels } from '../../../content/index.js';
-import { exploreSlots, interleave, mergeCandidates, pickExplore, tasteOf } from '../domain/candidates.js';
+import { exploreSlots, interleave, mergeCandidates, pickExplore, tasteOf, type Taste } from '../domain/candidates.js';
 import type { CandidateSource, RankedItem, ViewerRaw } from '../domain/contracts.js';
 import { applyFeedPolicy, OWN_POST_REASON } from '../domain/feed-policy.js';
 import { resolveAlgo, type AlgoRow, type ResolvedAlgo } from '../domain/registry.js';
@@ -529,7 +529,7 @@ export class PostRecommendationUseCases {
   }
 
   /** Nguồn gu lỗi (Typesense chưa sẵn sàng) thì feed vẫn chạy với hot/fresh, chỉ ghi log. */
-  private async findTasteIds(taste: { places: string[]; tags: string[] }, postType: string | null, hasPlan: boolean): Promise<string[]> {
+  private async findTasteIds(taste: Taste, postType: string | null, hasPlan: boolean): Promise<string[]> {
     try {
       return await this.tasteRetrieval!.findPostIds({ ...taste, postType, hasPlan, limitPerSource: TASTE_PER_SOURCE });
     } catch (error) {

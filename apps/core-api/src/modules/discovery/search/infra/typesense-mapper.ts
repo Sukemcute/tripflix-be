@@ -24,6 +24,9 @@ export interface TypesenseExploreDoc {
   has_place: boolean;
   place_bins?: string[];
   exp_bins?: string[];
+  cost_bins?: string[];
+  with_bins?: string[];
+  len_bins?: string[];
   location?: [number, number];
   price_from?: number;
   has_price: boolean;
@@ -62,12 +65,16 @@ function placeBucketsOf(place: string | null | undefined): string[] {
   return [...buckets];
 }
 
-/** `place:da-lat` → place_bins `da-lat`; `exp:an_uong` → exp_bins `an_uong`. */
-function binFields(bins: readonly string[] | undefined): Pick<TypesenseExploreDoc, 'place_bins' | 'exp_bins'> {
-  const of = (prefix: string) => (bins ?? []).filter((b) => b.startsWith(prefix)).map((b) => b.slice(prefix.length));
-  const place = of('place:');
-  const exp = of('exp:');
-  return { ...(place.length ? { place_bins: place } : {}), ...(exp.length ? { exp_bins: exp } : {}) };
+const BIN_FIELDS = { place: 'place_bins', exp: 'exp_bins', cost: 'cost_bins', with: 'with_bins', len: 'len_bins' } as const;
+
+/** `place:da-lat` → place_bins `da-lat`; `exp:an_uong` → exp_bins `an_uong`; tương tự cost/with/len. Chiều khác bỏ qua. */
+function binFields(bins: readonly string[] | undefined): Partial<Pick<TypesenseExploreDoc, (typeof BIN_FIELDS)[keyof typeof BIN_FIELDS]>> {
+  const out: Partial<Record<(typeof BIN_FIELDS)[keyof typeof BIN_FIELDS], string[]>> = {};
+  for (const [dim, field] of Object.entries(BIN_FIELDS)) {
+    const values = (bins ?? []).filter((b) => b.startsWith(`${dim}:`)).map((b) => b.slice(dim.length + 1));
+    if (values.length) out[field] = values;
+  }
+  return out;
 }
 
 /** IndexedDoc cho rerank, bỏ toàn văn (obj.text) và ngăn: rank.ts và kết quả trả về không đọc, giảm payload mỗi hit. */
