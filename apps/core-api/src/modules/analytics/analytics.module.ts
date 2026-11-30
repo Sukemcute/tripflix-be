@@ -12,6 +12,7 @@ import { DrizzleUserActivityStore } from './user-activity/infra/drizzle-user-act
 import { UserActivityRetentionJob } from './user-activity/jobs/user-activity-retention.job.js';
 import { ObservabilityController } from './observability/api/observability.controller.js';
 import { ObservabilityService, TELEMETRY_ENV } from './observability/application/observability.service.js';
+import { PipelineHealthService } from './observability/application/pipeline-health.service.js';
 import { TelemetryEnvSchema } from './observability/infra/telemetry-store.js';
 import { BOOKING_FUNNEL_STORE, BookingFunnelUseCases } from './booking-funnel/application/booking-funnel.use-cases.js';
 import { DrizzleBookingFunnelStore } from './booking-funnel/infra/drizzle-booking-funnel.store.js';
@@ -49,6 +50,7 @@ import { DrizzleBookingFunnelStore } from './booking-funnel/infra/drizzle-bookin
     UserActivityRetentionJob,
     AiUsageConsumer,
     ObservabilityService,
+    PipelineHealthService,
     { provide: TELEMETRY_ENV, useFactory: () => TelemetryEnvSchema.parse(process.env) },
   ],
   exports: [USER_ACTIVITY_STORE, AI_INSIGHTS_STORE, BOOKING_FUNNEL_STORE],
