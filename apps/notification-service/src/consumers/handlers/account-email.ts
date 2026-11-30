@@ -1,13 +1,16 @@
 import {
+  ACCESS_USER_LOCK_EMAIL_REQUESTED,
   AccessEmailVerificationRequestedV1Schema,
   AccessPasswordResetRequestedV1Schema,
   AccessRegistrationAttemptedExistingV1Schema,
   AccessRegistrationCodeRequestedV1Schema,
   AccessSessionReuseDetectedV1Schema,
+  AccessUserLockEmailRequestedV1Schema,
   AccessUserWelcomeEmailRequestedV1Schema,
   EMAIL_UPDATE_REQUESTED,
   EmailUpdateRequestedV1Schema,
 } from '@tripflix/contracts';
+import { buildAccountLockedEmail } from '../../outapp/account-locked.email.js';
 import { buildEmailVerificationEmail } from '../../outapp/email-verification.email.js';
 import { buildExistingAccountEmail } from '../../outapp/existing-account.email.js';
 import type { EmailMessage, Mailer } from '../../outapp/mailer.js';
@@ -26,6 +29,9 @@ export function createAccountEmailHandlers(mailer: Mailer, webAppUrl: string): R
   }
 
   return {
+    [`${ACCESS_USER_LOCK_EMAIL_REQUESTED}.v1`]: send(AccessUserLockEmailRequestedV1Schema, (payload) =>
+      payload.message ? { ...payload.message, to: payload.email } : buildAccountLockedEmail(payload),
+    ),
     [`${EMAIL_UPDATE_REQUESTED}.v1`]: send(EmailUpdateRequestedV1Schema, ({ email, ...message }) => ({
       to: email, ...message,
     })),

@@ -42,6 +42,7 @@ export const users = accessSchema.table(
     role: text('role').notNull().default('member'),
     extraAdminModules: text('extra_admin_modules').$type<AdminModule>().array(),
     status: text('status').notNull().default('active'),
+    moderationLockSource: uuid('moderation_lock_source'),
     // Thời điểm chủ tài khoản chứng minh sở hữu email (TF05D): bấm link xác thực, đặt lại mật khẩu qua email,
     // hoặc đăng nhập Google. Trống: chưa xác thực, chưa được đăng bài, bình luận.
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
@@ -228,6 +229,37 @@ export const emailUpdatePublications = accessSchema.table('email_update_publicat
   createdAt: createdAtColumn(),
 }, (t) => [
   index('idx_email_update_publications_created_at').on(t.createdAt),
+]);
+
+export const accountLockEmailTemplates = accessSchema.table('account_lock_email_templates', {
+  reason: text('reason').primaryKey(),
+  subject: text('subject').notNull(),
+  heading: text('heading').notNull(),
+  body: text('body').notNull(),
+}, (t) => [
+  check('ck_account_lock_email_templates_reason', sql`${t.reason} in ('comment_flood', 'repeated_profanity')`),
+]);
+
+export const accountCommentCooldowns = accessSchema.table('account_comment_cooldowns', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  until: timestamp('until', { withTimezone: true }).notNull(),
+});
+
+export const accountStrikes = accessSchema.table('account_strikes', {
+  targetType: text('target_type').notNull(),
+  targetId: uuid('target_id').notNull(),
+  authorId: uuid('author_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  lastDecisionId: uuid('last_decision_id').notNull(),
+  lastDecisionAt: timestamp('last_decision_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  restrictedUntil: timestamp('restricted_until', { withTimezone: true }),
+  banSource: uuid('ban_source'),
+  revokedSids: uuid('revoked_sids').array(),
+  prerequisiteTargetType: text('prerequisite_target_type'),
+  prerequisiteTargetId: uuid('prerequisite_target_id'),
+}, (t) => [
+  primaryKey({ columns: [t.targetType, t.targetId] }),
+  index('idx_account_strikes_author_expiry').on(t.authorId, t.expiresAt),
 ]);
 
 export const accessIdempotencyKeys = createIdempotencyKeysTable(accessSchema);

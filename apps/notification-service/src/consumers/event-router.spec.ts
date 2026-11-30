@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { EventEnvelope } from '@tripflix/contracts';
+import { ACCESS_USER_LOCK_EMAIL_REQUESTED, type EventEnvelope } from '@tripflix/contracts';
 import { MemoryMailer } from '../outapp/mailer.js';
 import { buildPasswordResetEmail } from '../outapp/password-reset.email.js';
 import { buildWelcomeEmail } from '../outapp/welcome.email.js';
@@ -116,6 +116,46 @@ describe('EventRouter', () => {
     expect(await router.route(event)).toBe('handled');
     expect(await router.route(event)).toBe('duplicate');
     expect(mailer.sent).toHaveLength(1);
+  });
+
+  it.each([
+    ['comment_flood', 'đã gửi quá nhiều bình luận trong thời gian ngắn'],
+    ['repeated_profanity', 'đã nhiều lần dùng từ ngữ tục tĩu trong bình luận'],
+  ])('gửi thông báo khóa với lý do %s một lần khi sự kiện được giao lại', async (reason, explanation) => {
+    const mailer = new MemoryMailer();
+    const router = new EventRouter(mailer, new MemoryProcessedEvents(), log);
+    const event = createEvent(ACCESS_USER_LOCK_EMAIL_REQUESTED, {
+      userId: randomUUID(),
+      email: 'member@example.com',
+      displayName: 'An <b>',
+      reason,
+    });
+
+    await expect(router.route(event)).resolves.toBe('handled');
+    await expect(router.route(event)).resolves.toBe('duplicate');
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0]).toMatchObject({
+      to: 'member@example.com',
+      subject: 'Tài khoản Tripflix của bạn đã bị khóa',
+      text: expect.stringContaining(explanation),
+      html: expect.stringContaining(explanation),
+    });
+    expect(mailer.sent[0]?.html).toContain('An &lt;b&gt;');
+  });
+
+  it('gửi đúng bản mẫu đã dựng khi khóa tài khoản', async () => {
+    const mailer = new MemoryMailer();
+    const router = new EventRouter(mailer, new MemoryProcessedEvents(), log);
+    const message = { subject: 'Mẫu đã lưu', text: 'Lý do khóa: spam bình luận.', html: '<p>Lý do khóa: spam bình luận.</p>' };
+    const event = createEvent(ACCESS_USER_LOCK_EMAIL_REQUESTED, {
+      userId: randomUUID(),
+      email: 'member@example.com',
+      displayName: 'An',
+      reason: 'comment_flood',
+      message,
+    });
+    await expect(router.route(event)).resolves.toBe('handled');
+    expect(mailer.sent).toEqual([{ to: 'member@example.com', ...message }]);
   });
 
   it('access.registration_code_requested với purpose login gửi email mã xác thực đăng nhập', async () => {

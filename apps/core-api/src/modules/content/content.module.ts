@@ -13,7 +13,7 @@ import { PostShareLinks } from './social/application/post-share-links.js';
 import { SavedItinerariesController } from './itinerary/api/saved-itineraries.controller.js';
 import { SavedItineraryUseCases } from './itinerary/application/saved-itinerary.use-cases.js';
 import { DrizzleSavedItineraryStore } from './itinerary/infra/saved-itinerary.repository.js';
-import { AccessFacade, AccessModule } from '../access/index.js';
+import { AccessFacade, AccessModule, CommentAbuse } from '../access/index.js';
 import { createCommerceServicePort } from './social/infra/commerce-service.adapter.js';
 import { FollowsController } from './social/api/follows.controller.js';
 import { DrizzleIdempotencyStore, IdempotencyModule } from '@tripflix/idempotency';
@@ -316,18 +316,35 @@ export const CONTENT_EVENT_PRODUCER = 'core-api/content';
     {
       provide: AddCommentUseCase,
       inject: [
-        PostRepository, CommentRepository, CONTENT_OUTBOX, USER_DIRECTORY_PORT, CONTENT_GATE_PORT, PostCounterDeltaRepository,
+        PostRepository,
+        CommentRepository,
+        CONTENT_OUTBOX,
+        USER_DIRECTORY_PORT,
+        CONTENT_GATE_PORT,
+        PostCounterDeltaRepository,
+        CommentAbuse,
       ],
       useFactory: (
-        postRepo: PostRepository, commentRepo: CommentRepository, outbox: ContentOutbox, userDirectory: UserDirectoryPort, gate: ContentGatePort,
+        postRepo: PostRepository,
+        commentRepo: CommentRepository,
+        outbox: ContentOutbox,
+        userDirectory: UserDirectoryPort,
+        gate: ContentGatePort,
         counterDeltas: PostCounterDeltaRepository,
-      ) => new AddCommentUseCase(postRepo, commentRepo, outbox, userDirectory, gate, counterDeltas),
+        abuse: CommentAbuse,
+      ) => new AddCommentUseCase(postRepo, commentRepo, outbox, userDirectory, gate, counterDeltas, abuse),
     },
     {
       provide: EditCommentUseCase,
-      inject: [CommentRepository, CONTENT_OUTBOX, PostRepository, CONTENT_GATE_PORT, USER_DIRECTORY_PORT],
-      useFactory: (commentRepo: CommentRepository, outbox: ContentOutbox, postRepo: PostRepository, gate: ContentGatePort, userDirectory: UserDirectoryPort) =>
-        new EditCommentUseCase(commentRepo, outbox, postRepo, gate, userDirectory),
+      inject: [CommentRepository, CONTENT_OUTBOX, PostRepository, CONTENT_GATE_PORT, USER_DIRECTORY_PORT, CommentAbuse],
+      useFactory: (
+        commentRepo: CommentRepository,
+        outbox: ContentOutbox,
+        postRepo: PostRepository,
+        gate: ContentGatePort,
+        userDirectory: UserDirectoryPort,
+        abuse: CommentAbuse,
+      ) => new EditCommentUseCase(commentRepo, outbox, postRepo, gate, userDirectory, abuse),
     },
     {
       provide: DeleteCommentUseCase,
