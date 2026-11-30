@@ -1,0 +1,120 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1ebca471-e3e1-4228-9ddc-f70e596b54d9",
+  "prevIds": [
+    "884ab2b4-10dc-4551-8f73-e7d44764e1e5"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "access",
+        "admin_role_modules"
+      ],
+      "writes": [
+        "s|tbl|access.admin_role_modules",
+        "n|tbl|access.admin_role_modules",
+        "e|tbl|access.admin_role_modules",
+        "n|rel|access.admin_role_modules",
+        "n|type|access.admin_role_modules",
+        "n|rel|access.admin_role_modules_pkey"
+      ],
+      "reads": [
+        "n|sch|access"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "access",
+        "users",
+        "extra_admin_modules"
+      ],
+      "writes": [
+        "s|col|access.users.extra_admin_modules",
+        "n|col|access.users.extra_admin_modules",
+        "e|col|access.users.extra_admin_modules"
+      ],
+      "reads": [
+        "n|tbl|access.users",
+        "n|sch|access"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "name": "admin_role_modules",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "admin_role_modules",
+        "name": "role",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "admin_role_modules",
+        "name": "modules",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "users",
+        "name": "extra_admin_modules",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "admin_role_modules",
+        "name": "admin_role_modules_pkey",
+        "columns": [
+          "role"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

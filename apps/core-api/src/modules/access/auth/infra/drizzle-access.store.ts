@@ -169,7 +169,7 @@ class DrizzleUserRepository implements UserRepository {
   }
 
   async updateRole(id: string, role: UserRecord['role']) {
-    const [row] = await this.db.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id)).returning();
+    const [row] = await this.db.update(users).set({ role, extraAdminModules: null, updatedAt: new Date() }).where(eq(users.id, id)).returning();
     return row ? mapUserRow(row) : null;
   }
 

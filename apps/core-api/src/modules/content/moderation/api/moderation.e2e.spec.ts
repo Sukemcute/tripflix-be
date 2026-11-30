@@ -16,10 +16,14 @@ import {
   ACCESS_STORE,
   ACTION_RATE_LIMITER,
   AccessModule,
+  AdminModuleAccess,
+  DEFAULT_MODERATOR_MODULES,
+  effectiveModules,
   LOGIN_RATE_LIMITER,
   MemoryAccessStore,
   MemoryActionRateLimiter,
   MemoryLoginRateLimiter,
+  type AdminModule,
 } from '../../../access/index.js';
 import {
   DecideAppealUseCase,
@@ -74,6 +78,13 @@ describe('TF32 HTTP roles, validation và Idempotency-Key', () => {
     status: 'hidden',
   });
   const tokens: Record<string, string> = {};
+  const ids: Record<string, string> = {};
+  const moduleConfigs = new Map<string, AdminModule[]>();
+  const moduleAccess = {
+    read: (scope: string) => moduleConfigs.get(scope) ?? (scope === 'moderator' ? DEFAULT_MODERATOR_MODULES : []),
+    save: (scope: string, modules: AdminModule[]) => moduleConfigs.set(scope, modules),
+    effective: (id: string) => effectiveModules(moduleAccess.read('moderator'), moduleAccess.read(id)),
+  };
   const keywordRule = { id: randomUUID(), keyword: 'câu thử nghiệm', enabled: true, updatedAt: new Date() };
   const keywordRules = {
     list: vi.fn().mockResolvedValue([keywordRule]),
@@ -120,6 +131,8 @@ describe('TF32 HTTP roles, validation và Idempotency-Key', () => {
     })
       .overrideProvider(ACCESS_STORE)
       .useValue(store)
+      .overrideProvider(AdminModuleAccess)
+      .useValue(moduleAccess)
       .overrideProvider(ACTION_RATE_LIMITER)
       .useValue(new MemoryActionRateLimiter())
       .overrideProvider(LOGIN_RATE_LIMITER)
@@ -130,8 +143,9 @@ describe('TF32 HTTP roles, validation và Idempotency-Key', () => {
     app = ref.createNestApplication({ logger: false });
     applyGlobalPrefix(app);
     await app.init();
-    for (const role of ['member', 'moderator', 'superadmin'] as const) {
-      const email = `${role}@tf32.test`;
+    for (const accountName of ['member', 'moderator', 'otherModerator', 'superadmin'] as const) {
+      const role = accountName === 'otherModerator' ? 'moderator' : accountName;
+      const email = `${accountName.toLowerCase()}@tf32.test`;
       const password = 'test-password-123';
       const account = await registerTestAccount(app, { email, password, displayName: role });
       store.userRows.set(account.body.id, { ...store.userRows.get(account.body.id)!, role });
@@ -139,13 +153,45 @@ describe('TF32 HTTP roles, validation và Idempotency-Key', () => {
         .post('/api/auth/login')
         .send({ email, password })
         .expect(200);
-      tokens[role] = login.body.accessToken;
+      tokens[accountName] = login.body.accessToken;
+      ids[accountName] = account.body.id;
     }
   });
   afterAll(async () => {
     await app?.close();
   });
   const http = () => request(app.getHttpServer());
+  it('áp dụng cấu hình vai trò cho cả nhóm và quyền bổ sung cho đúng tài khoản', async () => {
+    const base = '/api/admin/module-access';
+    const roleUrl = base + '/moderator';
+    const accountUrl = base + '/' + ids.moderator;
+    const queueUrl = '/api/v1/admin/moderation/queue';
+    const auth = { type: 'bearer' } as const;
+    const admin = tokens.superadmin!;
+    const moderator = tokens.moderator!;
+    const otherModerator = tokens.otherModerator!;
+
+    try {
+      await http().get(base).auth(tokens.member!, auth).expect(403);
+      await http().get(base).auth(moderator, auth).expect(200, { modules: DEFAULT_MODERATOR_MODULES });
+      await http().put(roleUrl).auth(moderator, auth).send({ modules: [] }).expect(403);
+      await http().put(roleUrl).auth(admin, auth).send({ modules: ['/staff'] }).expect(400);
+      await http().put(roleUrl).auth(admin, auth).send({ modules: [] }).expect(200, { modules: [] });
+      await http().get(queueUrl).auth(moderator, auth).expect(403);
+      await http().get(queueUrl).auth(otherModerator, auth).expect(403);
+      await http().put(accountUrl).auth(admin, auth).send({ modules: ['/moderation'] }).expect(200);
+      await http().get(accountUrl).auth(admin, auth).expect(200, { modules: ['/moderation'] });
+      await http().get(queueUrl).auth(moderator, auth).expect(200);
+      await http().get(queueUrl).auth(otherModerator, auth).expect(403);
+      await http().put(accountUrl).auth(admin, auth).send({ modules: [] }).expect(200);
+      await http().get(queueUrl).auth(moderator, auth).expect(403);
+      await http().put(roleUrl).auth(admin, auth).send({ modules: ['/moderation'] }).expect(200);
+      await http().get(queueUrl).auth(moderator, auth).expect(200);
+      await http().get(queueUrl).auth(otherModerator, auth).expect(200);
+    } finally {
+      moduleConfigs.clear();
+    }
+  });
   it('chỉ superadmin được xem các mẫu luật kiểm duyệt dựng sẵn', async () => {
     const url = '/api/v1/admin/moderation/keyword-rules/built-in';
     const auth = { type: 'bearer' } as const;

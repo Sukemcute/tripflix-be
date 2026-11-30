@@ -3,6 +3,8 @@ export { AccessModule } from './access.module.js';
 export { AccessFacade } from './access.facade.js';
 
 // Dùng trong E2E của module khác cần đăng nhập thật mà không có database:
+export { AdminModuleAccess } from './staff/application/admin-module-access.js';
+export { DEFAULT_MODERATOR_MODULES, effectiveModules, type AdminModule } from './staff/domain/admin-modules.js';
 // overrideProvider(ACCESS_STORE).useValue(new MemoryAccessStore()), tương tự cho LOGIN_RATE_LIMITER, ACCESS_SID_BLOCKLIST.
 export {
   ACCESS_SID_BLOCKLIST,
