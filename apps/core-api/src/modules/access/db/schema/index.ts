@@ -1,8 +1,10 @@
+import { createIdempotencyKeysTable } from '@tripflix/idempotency';
 import { createOutboxTable } from '@tripflix/outbox';
 import { sql } from 'drizzle-orm';
-import { bigint, check, date, foreignKey, index, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, date, foreignKey, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { AvatarDecor } from '../../account/domain/avatar-decor.js';
 import type { TravelPreferences } from '../../account/domain/travel-preferences.js';
+import type { EmailUpdateContent, EmailUpdatePublicationContent, EmailUpdateTemplate } from '../../email-updates/domain/email-update.js';
 import type { AdminModule } from '../../staff/domain/admin-modules.js';
 
 /** Mọi bảng của module access khai báo trong schema này. */
@@ -195,6 +197,40 @@ export const serviceClients = accessSchema.table(
     check('ck_service_clients_allowed_audiences_not_empty', sql`cardinality(${t.allowedAudiences}) > 0`),
   ],
 );
+
+export const emailUpdateImages = accessSchema.table('email_update_images', {
+  id: uuid('id').primaryKey(),
+  base64: text('base64').notNull(),
+  createdAt: createdAtColumn(),
+});
+
+export const emailUpdateSubscriptions = accessSchema.table('email_update_subscriptions', {
+  userId: uuid('user_id').primaryKey(),
+  createdAt: createdAtColumn(),
+}, (t) => [
+  foreignKey({ name: 'fk_email_update_subscriptions_user_id', columns: [t.userId], foreignColumns: [users.id] }).onDelete('cascade'),
+]);
+
+export const emailUpdateDrafts = accessSchema.table('email_update_drafts', {
+  template: text('template').$type<EmailUpdateTemplate>().primaryKey(),
+  version: uuid('version').notNull(),
+  content: jsonb('content').$type<EmailUpdateContent>().notNull(),
+}, (t) => [
+  check('ck_email_update_drafts_template', sql`${t.template} in ('feature', 'maintenance', 'custom')`),
+]);
+
+export const emailUpdatePublications = accessSchema.table('email_update_publications', {
+  id: uuid('id').primaryKey(),
+  template: text('template').$type<EmailUpdateTemplate>().notNull(),
+  content: jsonb('content').$type<EmailUpdatePublicationContent>().notNull(),
+  publishedBy: uuid('published_by').notNull(),
+  recipientCount: integer('recipient_count').notNull(),
+  createdAt: createdAtColumn(),
+}, (t) => [
+  index('idx_email_update_publications_created_at').on(t.createdAt),
+]);
+
+export const accessIdempotencyKeys = createIdempotencyKeysTable(accessSchema);
 
 /** Sự kiện của access chờ relay gửi sang stream:core.access (libs/outbox). */
 export const accessOutboxEvents = createOutboxTable(accessSchema);

@@ -321,6 +321,15 @@ export const AccessUserWelcomeEmailRequestedV1Schema = z.object({
 });
 export type AccessUserWelcomeEmailRequestedV1 = z.infer<typeof AccessUserWelcomeEmailRequestedV1Schema>;
 
+export const EMAIL_UPDATE_REQUESTED = 'access.email_update_requested';
+export const EmailUpdateRequestedV1Schema = z.object({
+  email: z.email(),
+  subject: z.string().min(1).max(170),
+  text: z.string().min(1).max(8192),
+  html: z.string().min(1).max(32768),
+});
+export type EmailUpdateRequestedV1 = z.infer<typeof EmailUpdateRequestedV1Schema>;
+
 /**
  * access.email_verification_requested v1 (TF05D): notification-service gửi email xác nhận địa chỉ email.
  * reason "signup": vừa đăng ký bằng mật khẩu, email gộp lời chào mừng (thay access.user.welcome_email_requested);
@@ -578,6 +587,7 @@ export const exportedSchemas: Record<string, z.ZodType> = {
   'access.password_reset_requested.v1': AccessPasswordResetRequestedV1Schema,
   'access.user.guest_merged.v1': AccessUserGuestMergedV1Schema,
   'access.user.welcome_email_requested.v1': AccessUserWelcomeEmailRequestedV1Schema,
+  [`${EMAIL_UPDATE_REQUESTED}.v1`]: EmailUpdateRequestedV1Schema,
   'access.email_verification_requested.v1': AccessEmailVerificationRequestedV1Schema,
   'access.registration_code_requested.v1': AccessRegistrationCodeRequestedV1Schema,
   'access.registration_attempted_existing.v1': AccessRegistrationAttemptedExistingV1Schema,
