@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { ContentGatePort } from '../ports/content-gate.port.js';
+import type { CommentAbuse } from '../../../../access/index.js';
 import { Transactional } from '@tripflix/db';
 import { Comment, CommentNotFoundException } from '../../domain/index.js';
 import { CommentRepository } from '../../infra/comment.repository.js';
@@ -26,13 +27,15 @@ export class EditCommentUseCase {
     private readonly postRepository?: PostRepository,
     private readonly gate?: ContentGatePort,
     private readonly userDirectory?: UserDirectoryPort,
+    private readonly commentAbuse?: Pick<CommentAbuse, 'check'>,
   ) {}
 
   async execute(
     command: EditCommentCommand,
   ): Promise<CommentRecord & { replyToCommentId: string | null; replyToExcerpt: string | null }> {
     const body = Comment.validateBody(command.body);
-    const shouldHold = this.gate?.precheck(body).shouldHold ?? false;
+    const screening = this.gate?.precheck(body);
+    const shouldHold = screening?.shouldHold ?? false;
     const initial = await this.commentRepository.findById(command.commentId);
     if (!initial || !['visible', 'held'].includes(initial.status) || initial.deletedAt) {
       throw new CommentNotFoundException(command.commentId);
@@ -40,6 +43,11 @@ export class EditCommentUseCase {
     const comment = new Comment({ ...initial });
     comment.updateBody(command.userId, command.body, command.mentions ?? initial.mentions ?? []);
     await validateMentionedUsers(comment.mentions, this.userDirectory);
+    await this.commentAbuse?.check(command.userId, {
+        postId: initial.postId,
+        commentId: initial.id,
+        hasProfanity: Boolean(screening?.hasProfanity && !this.gate?.precheck(initial.body).hasProfanity),
+    });
     const updated = await this.editInTransaction(
       { ...command, body: comment.body, mentions: comment.mentions }, shouldHold, initial,
     );

@@ -1726,6 +1726,105 @@
         ]
       }
     },
+    "/api/admin/email-updates/account-lock": {
+      "get": {
+        "operationId": "AdminAccountLockEmailController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountLockEmailTemplateDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account-lock-email"
+        ]
+      },
+      "put": {
+        "operationId": "AdminAccountLockEmailController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLockEmailTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountLockEmailTemplateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account-lock-email"
+        ]
+      }
+    },
+    "/api/admin/email-updates/account-lock/preview": {
+      "post": {
+        "operationId": "AdminAccountLockEmailController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLockEmailTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailUpdatePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account-lock-email"
+        ]
+      }
+    },
     "/api/email-update-images/{id}": {
       "get": {
         "operationId": "EmailUpdateImagesController_getImage",
@@ -10428,6 +10527,43 @@
         "required": [
           "template",
           "version"
+        ]
+      },
+      "AccountLockEmailReason": {
+        "type": "string",
+        "enum": [
+          "comment_flood",
+          "repeated_profanity"
+        ]
+      },
+      "AccountLockEmailTemplateDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountLockEmailReason"
+              }
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "heading": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "reason",
+          "subject",
+          "heading",
+          "body"
         ]
       },
       "EmailUpdateSubscriptionDto": {

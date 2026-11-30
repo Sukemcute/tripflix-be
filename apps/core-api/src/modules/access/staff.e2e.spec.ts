@@ -17,8 +17,16 @@ import { createTestPasswordHasher } from './auth/infra/test-password-hasher.js';
 import { INVALID_CREDENTIALS_MESSAGE } from './auth/domain/credentials.js';
 import { MemoryAccessStore } from './auth/infra/memory/memory-access.store.js';
 import { MemoryLoginRateLimiter } from './auth/infra/memory/memory-login-rate-limiter.js';
+import { AccountLockEmailTemplates } from './email-updates/application/account-lock-email-templates.js';
+import { CommentAbuse } from './staff/application/comment-abuse.js';
+import { AccountModeration } from './staff/application/account-moderation.js';
 
-const env = { NODE_ENV: 'test', AUTH_JWT_ISSUER: 'tripflix-core', AUTH_JWT_AUDIENCE: 'tripflix' } as CoreEnv;
+const env = {
+  NODE_ENV: 'test',
+  AUTH_JWT_ISSUER: 'tripflix-core',
+  AUTH_JWT_AUDIENCE: 'tripflix',
+  MODERATION_AUTO_LOCK_COMMENTS: true,
+} as CoreEnv;
 
 @Global()
 @Module({
@@ -36,6 +44,7 @@ const PASSWORD = 'mat-khau-an-toan';
 describe('TF054: quản lý nhân viên và khoá tài khoản', () => {
   let app: INestApplication;
   let store: MemoryAccessStore;
+  let now = 0;
   const http = () => request(app.getHttpServer());
   const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -51,7 +60,7 @@ describe('TF054: quản lý nhân viên và khoá tài khoản', () => {
       .overrideProvider(ACCESS_STORE)
       .useValue(store)
       .overrideProvider(ACTION_RATE_LIMITER)
-      .useValue(new MemoryActionRateLimiter())
+      .useValue(new MemoryActionRateLimiter(() => now))
       .overrideProvider(PASSWORD_HASHER)
       .useValue(createTestPasswordHasher())
       .overrideProvider(LOGIN_RATE_LIMITER)
@@ -62,6 +71,9 @@ describe('TF054: quản lý nhân viên và khoá tài khoản', () => {
     app = moduleRef.createNestApplication({ logger: false });
     applyGlobalPrefix(app);
     await app.init();
+    vi.spyOn(app.get(AccountLockEmailTemplates), 'list').mockResolvedValue([
+      { reason: 'comment_flood', subject: 'Thông báo spam', heading: 'Tài khoản bị khóa', body: '**Liên hệ hỗ trợ** nếu cần trợ giúp.' },
+    ]);
   });
 
   afterAll(async () => {
@@ -146,6 +158,74 @@ describe('TF054: quản lý nhân viên và khoá tài khoản', () => {
     await http().post(`/api/admin/users/${target.id}/unlock`).set(as(admin.accessToken)).expect(200);
     await login('lockme@example.com').expect(200);
     expect(store.outboxRows.some((e) => e.type === 'access.user.unlocked' && e.userId === target.id)).toBe(true);
+  });
+
+  it.each([
+    { reason: 'comment_flood', count: 30, hasProfanity: false, windowMs: 30_000 },
+    { reason: 'repeated_profanity', count: 10, hasProfanity: true, windowMs: 600_000 },
+  ])('chạm ngưỡng $reason thì tạm chặn bình luận và giữ quyền đăng nhập', async ({
+    reason, count, hasProfanity, windowMs,
+  }) => {
+    const abuse = app.get(CommentAbuse);
+    const email = `m${count}@example.com`;
+    const member = await createAccount(email);
+    const other = await createAccount(`o${count}@example.com`);
+    const postId = '018d9f20-0000-7000-8000-000000000001';
+    const context = { postId, hasProfanity };
+    const secondPost = { ...context, postId: '018d9f20-0000-7000-8000-000000000002' };
+    const moderation = app.get(AccountModeration);
+    const bans = new Map<string, Date>();
+    const restriction = vi.spyOn(moderation, 'commentRestriction').mockImplementation(async (id) => bans.get(id));
+    const cooldown = vi.spyOn(moderation, 'startCooldown').mockImplementation(async (id) => {
+      const until = new Date(Date.now() + 900_000);
+      bans.set(id, until);
+      return until;
+    });
+
+    await abuse.check(member.id, context);
+    now += windowMs;
+    for (let i = 1; i < count; i++) await abuse.check(member.id, context);
+    await abuse.check(other.id, context);
+    await http().get('/api/auth/me').set(as(member.accessToken)).expect(200);
+    await expect(abuse.check(member.id, secondPost)).rejects.toMatchObject({
+      status: 429,
+      response: { code: 'comments_temporarily_restricted' },
+    });
+    await expect(abuse.check(member.id, { ...secondPost, hasProfanity: false })).rejects.toMatchObject({
+      status: 429,
+      response: { code: 'comments_temporarily_restricted' },
+    });
+    expect(cooldown).toHaveBeenCalledExactlyOnceWith(member.id, reason);
+    await http().get('/api/auth/me').set(as(member.accessToken)).expect(200);
+    await http().post('/api/auth/refresh').send({ refreshToken: member.refreshToken }).expect(200);
+    await http().get('/api/auth/me').set(as(other.accessToken)).expect(200);
+    await login(email).expect(200);
+    expect(store.outboxRows.some((e) => e.type === 'access.user.locked' && e.userId === member.id)).toBe(false);
+    restriction.mockRestore();
+    cooldown.mockRestore();
+  });
+
+  it('chỉ superadmin được xem và xem trước mẫu email khóa, lý do luôn có trong bản xem', async () => {
+    const admin = await createAccount('ma@example.com', 'superadmin');
+    const moderator = await createAccount('mm@example.com', 'moderator');
+    const path = '/api/admin/email-updates/account-lock';
+    const template = {
+      reason: 'repeated_profanity',
+      subject: 'Tripflix thông báo',
+      heading: '<img src=invalid> Tài khoản bị khóa',
+      body: '**Thông tin hỗ trợ**',
+    };
+    await http().get(path).set(as(moderator.accessToken)).expect(403);
+    await http().put(path).set(as(moderator.accessToken)).send(template).expect(403);
+    await http().post(`${path}/preview`).set(as(moderator.accessToken)).send(template).expect(403);
+    await http().get(path).set(as(admin.accessToken)).expect(200);
+    const preview = await http().post(`${path}/preview`).set(as(admin.accessToken)).send(template).expect(200);
+    expect(preview.body.subject).toBe(template.subject);
+    expect(preview.body.html).toContain('&lt;img src=invalid&gt;');
+    expect(preview.body.html).toContain('<strong>Thông tin hỗ trợ</strong>');
+    expect(preview.body.html).toContain('dùng từ ngữ tục tĩu');
+    expect(preview.body.html).toContain('/chinh-sach-kiem-duyet');
+    await http().put(path).set(as(admin.accessToken)).send({ ...template, subject: 'A\nB' }).expect(400);
   });
 
   it('quy tắc: không tự khoá mình, không đụng superadmin, không cấp quyền cho tài khoản bị khoá', async () => {

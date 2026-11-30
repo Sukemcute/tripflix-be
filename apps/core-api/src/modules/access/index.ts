@@ -1,6 +1,8 @@
 // Public API duy nhất của module access. Module khác chỉ được import từ file này.
 export { AccessModule } from './access.module.js';
 export { AccessFacade } from './access.facade.js';
+export { CommentAbuse } from './staff/application/comment-abuse.js';
+export { AccountModeration } from './staff/application/account-moderation.js';
 
 // Dùng trong E2E của module khác cần đăng nhập thật mà không có database:
 export { AdminModuleAccess } from './staff/application/admin-module-access.js';
