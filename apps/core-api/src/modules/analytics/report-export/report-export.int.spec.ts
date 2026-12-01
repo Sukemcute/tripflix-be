@@ -146,6 +146,12 @@ describe('Xuất báo cáo chạy nền trên PostgreSQL thật (TF123)', () => 
   });
 
   async function exportCsv(params: Parameters<RequestExportUseCase['request']>[1]): Promise<string[]> {
+    // Báo cáo chỉ lấy dòng có created_at <= snapshotAt của job, mà snapshotAt làm tròn xuống mili giây: dòng vừa chèn
+    // (created_at = now(), micro giây) có thể lớn hơn mốc và bị loại, test lúc qua lúc rớt. Lùi created_at về quá khứ như
+    // dữ liệu thật (sự kiện luôn có trước yêu cầu xuất rất lâu).
+    for (const table of ['booking_funnel_events', 'user_activity_events', 'ai_usage_events']) {
+      await pool!.query(`update analytics.${table} set created_at = created_at - interval '1 hour'`);
+    }
     const { export: created } = await requester.request(user(1), params);
     await worker.process((await store.claimNext(EXPORT_LEASE_MS))!);
     const row = (await store.findForUser(created.id, user(1)))!;
