@@ -5,6 +5,7 @@ import { S3ObjectStorage, type ObjectStorage } from '@tripflix/storage';
 import type pg from 'pg';
 import { dbUrlOf, type CoreEnv } from '../../../platform/env.js';
 import { CORE_ENV, DB_POOLS, type DbPools } from '../../../platform/tokens.js';
+import { AccessModule } from '../../access/index.js';
 import { analyticsIdempotencyKeys } from '../db/schema/index.js';
 import { ReportExportsController } from './api/report-exports.controller.js';
 import { ExportQueries } from './application/export-queries.use-cases.js';
@@ -15,11 +16,14 @@ import {
   EXPORT_STORAGE,
   REPORT_EXPORT_STORE,
   REPORT_EXPORT_WORKER_STORE,
+  USER_CONTACT_LOOKUP,
   type ExportLimits,
+  type UserContactLookup,
   type ReportExportStore,
 } from './application/ports.js';
 import { RequestExportUseCase } from './application/request-export.use-case.js';
 import { RunExportUseCase } from './application/run-export.use-case.js';
+import { AccessUserContacts } from './infra/access-user-contacts.js';
 import { DrizzleReportExportStore } from './infra/drizzle-report-export.store.js';
 import { createExportSources } from './infra/export-sources.js';
 import { createExportMetrics } from './infra/otel-export.metrics.js';
@@ -37,6 +41,8 @@ const isWorkerRole = (env: CoreEnv) => env.APP_ROLE === 'worker' || env.APP_ROLE
  */
 @Module({
   imports: [
+    // Tên, email người dùng trong file xuất (cùng cách AiInsightsModule, UserActivityModule).
+    AccessModule,
     IdempotencyModule.forFeature({
       inject: [DB_POOLS],
       useFactory: (pools: DbPools) => new DrizzleIdempotencyStore(createDb(pools.analytics), analyticsIdempotencyKeys),
@@ -81,9 +87,12 @@ const isWorkerRole = (env: CoreEnv) => env.APP_ROLE === 'worker' || env.APP_ROLE
     },
     {
       provide: EXPORT_SOURCES,
-      inject: [EXPORT_POOL, DB_POOLS],
-      useFactory: (pool: pg.Pool | null, pools: DbPools) => createExportSources(createDb(pool ?? pools.analytics)),
+      inject: [EXPORT_POOL, DB_POOLS, USER_CONTACT_LOOKUP],
+      useFactory: (pool: pg.Pool | null, pools: DbPools, contacts: UserContactLookup) =>
+        createExportSources(createDb(pool ?? pools.analytics), contacts),
     },
+    { provide: USER_CONTACT_LOOKUP, useExisting: AccessUserContacts },
+    AccessUserContacts,
     {
       provide: EXPORT_STORAGE,
       inject: [CORE_ENV],

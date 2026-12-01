@@ -52,6 +52,9 @@ const sourcesWith = (source: ExportSource): ExportSources => ({
   booking_funnel: source,
   user_activity: source,
   ai_usage: source,
+  booking_funnel_summary: source,
+  user_activity_summary: source,
+  ai_usage_summary: source,
   synthetic: source,
 });
 

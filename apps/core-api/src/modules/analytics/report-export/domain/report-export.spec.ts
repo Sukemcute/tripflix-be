@@ -84,9 +84,18 @@ describe('CSV', () => {
     expect(csvCell(-5)).toBe('-5');
   });
 
+  it('email bắt đầu bằng = hay + cũng bị vô hiệu như chuỗi khác', () => {
+    expect(csvCell('=cmd@x.vn')).toBe("'=cmd@x.vn");
+    expect(csvCell('+84901234567')).toBe("'+84901234567");
+  });
+
+  it('ngày giờ ghi theo giờ Việt Nam, qua nửa đêm UTC vẫn đúng ngày', () => {
+    expect(csvCell(new Date('2026-11-30T20:15:09Z'))).toBe('2026-12-01 03:15:09');
+  });
+
   it('bọc ngoặc khi có dấu phẩy, ngoặc kép, xuống dòng; null là ô trống', () => {
     expect(csvLine(['a,b', 'x"y', null, true, new Date('2026-11-30T00:00:00Z')])).toBe(
-      '"a,b","x""y",,true,2026-11-30T00:00:00.000Z\r\n',
+      '"a,b","x""y",,true,2026-11-30 07:00:00\r\n',
     );
   });
 
