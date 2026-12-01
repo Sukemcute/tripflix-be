@@ -5,7 +5,14 @@ import { z } from 'zod';
  * Xuất báo cáo chạy nền (TF123). API chỉ ghi một job vào hàng đợi; worker đọc dữ liệu theo lô, ghi CSV nén lên S3.
  * - synthetic: dòng sinh bằng generate_series, chỉ để đo tải (không làm bẩn bảng thật); tắt mặc định.
  */
-export const DATA_EXPORT_KINDS = ['booking_funnel', 'user_activity', 'ai_usage'] as const;
+export const DATA_EXPORT_KINDS = [
+  'booking_funnel',
+  'user_activity',
+  'ai_usage',
+  'booking_funnel_summary',
+  'user_activity_summary',
+  'ai_usage_summary',
+] as const;
 export const EXPORT_KINDS = [...DATA_EXPORT_KINDS, 'synthetic'] as const;
 export type DataExportKind = (typeof DATA_EXPORT_KINDS)[number];
 export type ExportKind = (typeof EXPORT_KINDS)[number];
@@ -56,6 +63,10 @@ export class InvalidExportRequestError extends Error {
 /** "2026-11-17" là 00:00 ngày 17 giờ Việt Nam, như các trang analytics khác. */
 export const startOfVnDay = (day: string): Date => new Date(`${day}T00:00:00+07:00`);
 export const vnDateOf = (at: Date): string => new Date(at.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+
+/** "2026-11-17 14:03:22" giờ Việt Nam: Excel nhận ra là ngày giờ và hiện đủ, không bị cắt như dạng ISO. */
+export const vnDateTimeOf = (at: Date): string =>
+  new Date(at.getTime() + VN_OFFSET_MS).toISOString().slice(0, 19).replace('T', ' ');
 
 /** Chuẩn hoá để cùng một báo cáo luôn ra cùng tham số (và cùng dedupeKey). */
 export function normalizeExportRequest(body: RequestExportBody, now: Date): ExportParams {
@@ -122,7 +133,7 @@ export type CsvValue = string | number | boolean | Date | null | undefined;
  */
 export function csvCell(value: CsvValue): string {
   if (value === null || value === undefined) return '';
-  if (value instanceof Date) return value.toISOString();
+  if (value instanceof Date) return vnDateTimeOf(value);
   if (typeof value !== 'string') return String(value);
   const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(guarded) ? `"${guarded.replaceAll('"', '""')}"` : guarded;

@@ -7,6 +7,13 @@ export const EXPORT_SOURCES = Symbol('EXPORT_SOURCES');
 export const EXPORT_LIMITS = Symbol('EXPORT_LIMITS');
 export const EXPORT_METRICS = Symbol('EXPORT_METRICS');
 export const EXPORT_STORAGE = Symbol('EXPORT_STORAGE');
+/** Tên và email theo id người dùng; analytics không có hai thứ này, lấy từ module access qua cổng này. */
+export const USER_CONTACT_LOOKUP = Symbol('USER_CONTACT_LOOKUP');
+
+export interface UserContactLookup {
+  /** Id không tìm thấy (tài khoản đã xoá) thì không có trong Map. Tự cắt lô theo giới hạn của nguồn. */
+  getContacts(userIds: readonly string[]): Promise<Map<string, { displayName: string; email: string }>>;
+}
 
 export interface ReportExportRecord {
   id: string;
