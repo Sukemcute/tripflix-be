@@ -1,0 +1,57 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "8d739f13-59e5-46b0-a38f-514bd6c33222",
+  "prevIds": [
+    "3b8b680b-a9f3-4194-a5e6-8e677d4d2841"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "analytics",
+        "booking_funnel_events",
+        "uq_booking_funnel_events_order_paid"
+      ],
+      "writes": [
+        "s|idx|analytics.uq_booking_funnel_events_order_paid",
+        "n|idx|analytics.uq_booking_funnel_events_order_paid",
+        "e|idx|analytics.uq_booking_funnel_events_order_paid",
+        "n|rel|analytics.uq_booking_funnel_events_order_paid"
+      ],
+      "reads": [
+        "n|tbl|analytics.booking_funnel_events",
+        "n|sch|analytics",
+        "n|col|analytics.booking_funnel_events.order_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "analytics",
+        "table": "booking_funnel_events",
+        "name": "uq_booking_funnel_events_order_paid",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"stage\" = 'order'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

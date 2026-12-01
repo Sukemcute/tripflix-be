@@ -78,13 +78,33 @@ function topKeys(v: unknown, n: number, prefix = '', drop: (key: string, all: Re
 /** Tỉnh cha có cùng điểm với nơi con (trip_profile cộng cả hai): giữ nơi con, chỗ còn lại cho nơi khác. */
 const isParentOfAnother = (id: string, all: ReadonlySet<string>) => [...all].some((other) => placeParentOf(other) === id);
 
+/** Kiểu chuyến người xem hay chọn (trip_profile@v1): mỗi chiều vài ngăn nặng nhất, bỏ tiền tố (`cost:binh_dan` → `binh_dan`). */
+export interface TripStyle {
+  cost: string[];
+  with: string[];
+  len: string[];
+}
+export interface Taste {
+  places: string[];
+  tags: string[];
+  /** Rỗng ở mọi chiều khi hồ sơ không có (tag_affinity@v0, hoặc người xem chưa có tín hiệu kiểu chuyến). */
+  style: TripStyle;
+}
+const TASTE_STYLE = 2;
+
 /**
- * Nơi và tag/trải nghiệm người xem thích nhất; không có gu thì null. Đọc hai dạng hồ sơ:
- * tag_affinity@v0 (`places`, `tags`) và trip_profile@v1 (`answers.place` `place:<id>`, `answers.exp` `exp:<chủ đề>`).
+ * Nơi, tag/trải nghiệm và kiểu chuyến người xem thích nhất; không có gu thì null. Đọc hai dạng hồ sơ:
+ * tag_affinity@v0 (`places`, `tags`) và trip_profile@v1 (`answers.place` `place:<id>`, `answers.exp` `exp:<chủ đề>`,
+ * `answers.cost|with|len`).
  */
-export function tasteOf(features: Record<string, unknown> | null): { places: string[]; tags: string[] } | null {
+export function tasteOf(features: Record<string, unknown> | null): Taste | null {
   const answers = (features?.answers ?? null) as Record<string, unknown> | null;
   const places = answers ? topKeys(answers.place, TASTE_PLACES, 'place:', isParentOfAnother) : topKeys(features?.places, TASTE_PLACES, '', isParentOfAnother);
   const tags = answers ? topKeys(answers.exp, TASTE_TAGS, 'exp:') : topKeys(features?.tags, TASTE_TAGS);
-  return places.length || tags.length ? { places, tags } : null;
+  const style: TripStyle = {
+    cost: answers ? topKeys(answers.cost, TASTE_STYLE, 'cost:') : [],
+    with: answers ? topKeys(answers.with, TASTE_STYLE, 'with:') : [],
+    len: answers ? topKeys(answers.len, TASTE_STYLE, 'len:') : [],
+  };
+  return places.length || tags.length ? { places, tags, style } : null;
 }

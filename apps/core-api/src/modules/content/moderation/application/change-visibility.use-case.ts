@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Transactional } from '@tripflix/db';
+import { CONTENT_ACCOUNT_MODERATION_DECIDED } from '@tripflix/contracts';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { comments, moderationActions, type ModerationTarget } from '../../db/schema/index.js';
 import { PostRepository } from '../../social/infra/post.repository.js';
@@ -9,6 +10,7 @@ import { ModerationRepository } from '../infra/moderation.repository.js';
 import { AdminModeratePostUseCase } from '../../social/application/use-cases/admin-moderate-post.use-case.js';
 import { MODERATION_POLICY_VERSION } from '../domain/content-version.js';
 import { assertReviewLease } from '../infra/review-lease.js';
+import { accountModerationOutcome } from '../domain/account-moderation-outcome.js';
 import {
   commentPublicationPayload,
   loadCommentPublicationContext,
@@ -95,6 +97,7 @@ export class ChangeVisibilityUseCase {
           caseId: command.caseId,
           reasonCode: command.reasonCode,
           reasonDetail: command.reasonDetail,
+          actorIsSuperAdmin: command.actorIsSuperAdmin,
         });
         actionId = result.actionId;
         newStatus = result.postStatus;
@@ -331,6 +334,22 @@ export class ChangeVisibilityUseCase {
           ...(previouslyAutoHidden ? { previouslyAutoHidden: true } : {}),
         },
       });
+    const outcome = target.targetType === 'comment' ? accountModerationOutcome(command) : undefined;
+    if (outcome && (outcome !== 'restored' || ['hidden', 'removed'].includes(target.status))) {
+      await this.outbox.add({
+        type: CONTENT_ACCOUNT_MODERATION_DECIDED,
+        userId: target.authorId,
+        payload: {
+          decisionId: actionId,
+          targetType: target.targetType,
+          targetId: target.targetId,
+          authorId: target.authorId,
+          reasonCode: command.reasonCode,
+          outcome,
+          contentAt: target.createdAt.toISOString(),
+        },
+      });
+    }
     return { actionId, changedCount: changes.length, previousStatus: target.status, status: newStatus };
   }
 }

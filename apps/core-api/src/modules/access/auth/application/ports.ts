@@ -333,6 +333,7 @@ export interface LoginRateLimiter {
 export interface ActionRateLimiter {
   /** Tính thêm một lần cho key; isBlocked khi đã vượt limit trong cửa sổ windowSeconds. */
   consume(key: string, limit: number, windowSeconds: number): Promise<RateLimitStatus>;
+  clear(keys: string[]): Promise<void>;
 }
 
 export type Clock = () => Date;

@@ -6,6 +6,10 @@ export class MemoryActionRateLimiter implements ActionRateLimiter {
 
   constructor(private readonly now: () => number = Date.now) {}
 
+  async clear(keys: string[]): Promise<void> {
+    for (const key of keys) this.windows.delete(key);
+  }
+
   async consume(key: string, limit: number, windowSeconds: number): Promise<RateLimitStatus> {
     const now = this.now();
     let window = this.windows.get(key);

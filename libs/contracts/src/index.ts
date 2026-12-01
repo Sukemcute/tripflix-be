@@ -336,6 +336,30 @@ export const EmailUpdateRequestedV1Schema = z.object({
 });
 export type EmailUpdateRequestedV1 = z.infer<typeof EmailUpdateRequestedV1Schema>;
 
+export const AccountLockEmailReasonSchema = z.enum(['comment_flood', 'repeated_profanity']);
+export type AccountLockEmailReason = z.infer<typeof AccountLockEmailReasonSchema>;
+export const ACCESS_USER_LOCK_EMAIL_REQUESTED = 'access.user.lock_email_requested';
+export const AccessUserLockEmailRequestedV1Schema = z.object({
+  userId: z.uuid(),
+  email: z.email(),
+  displayName: z.string().min(1),
+  reason: AccountLockEmailReasonSchema,
+  message: EmailUpdateRequestedV1Schema.omit({ email: true }).optional(),
+});
+export type AccessUserLockEmailRequestedV1 = z.infer<typeof AccessUserLockEmailRequestedV1Schema>;
+
+export const CONTENT_ACCOUNT_MODERATION_DECIDED = 'content.account_moderation.decided';
+export const ContentAccountModerationDecidedV1Schema = z.object({
+  decisionId: z.uuid(),
+  targetType: z.enum(['post', 'comment']),
+  targetId: z.uuid(),
+  authorId: z.uuid(),
+  reasonCode: z.string().min(1),
+  outcome: z.enum(['confirmed', 'severe', 'restored']),
+  contentAt: z.iso.datetime(),
+});
+export type ContentAccountModerationDecidedV1 = z.infer<typeof ContentAccountModerationDecidedV1Schema>;
+
 /**
  * access.email_verification_requested v1 (TF05D): notification-service gửi email xác nhận địa chỉ email.
  * reason "signup": vừa đăng ký bằng mật khẩu, email gộp lời chào mừng (thay access.user.welcome_email_requested);
@@ -568,6 +592,8 @@ export const exportedSchemas: Record<string, z.ZodType> = {
   'access.user.registered.v1': AccessUserRegisteredV1Schema,
   'access.user.role_changed.v1': AccessUserRoleChangedV1Schema,
   'access.user.locked.v1': AccessUserLockedV1Schema,
+  [`${ACCESS_USER_LOCK_EMAIL_REQUESTED}.v1`]: AccessUserLockEmailRequestedV1Schema,
+  [`${CONTENT_ACCOUNT_MODERATION_DECIDED}.v1`]: ContentAccountModerationDecidedV1Schema,
   'access.user.unlocked.v1': AccessUserUnlockedV1Schema,
   'access.user.profile_updated.v1': AccessUserProfileUpdatedV1Schema,
   'commerce.order.paid.v1': CommerceOrderPaidV1Schema,

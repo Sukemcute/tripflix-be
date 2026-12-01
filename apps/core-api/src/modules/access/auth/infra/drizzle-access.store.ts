@@ -208,7 +208,7 @@ class DrizzleUserRepository implements UserRepository {
   }
 
   async updateStatus(id: string, status: UserRecord['status']) {
-    return this.patch(id, { status });
+    return this.patch(id, { status, moderationLockSource: null });
   }
 
   async updateProfile(id: string, patch: ProfilePatch) {
@@ -259,7 +259,7 @@ class DrizzleUserRepository implements UserRepository {
   private async patch(
     id: string,
     values: Partial<
-      Pick<UserRow, 'status' | 'displayName' | 'username' | 'passwordHash' | 'phone' | 'dateOfBirth' | 'gender' | 'nationality' | 'travelPreferences' | 'avatarUrl' | 'avatarSource' | 'avatarDecor'>
+      Pick<UserRow, 'status' | 'moderationLockSource' | 'displayName' | 'username' | 'passwordHash' | 'phone' | 'dateOfBirth' | 'gender' | 'nationality' | 'travelPreferences' | 'avatarUrl' | 'avatarSource' | 'avatarDecor'>
     >,
   ) {
     const [row] = await this.db.update(users).set({ ...values, updatedAt: new Date() }).where(eq(users.id, id)).returning();

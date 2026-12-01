@@ -31,6 +31,31 @@ export interface PutObjectInput {
   cacheControl?: string;
 }
 
+/** S3 yêu cầu mỗi phần (trừ phần cuối) từ 5 MB. */
+export const MIN_PART_SIZE_BYTES = 5 * 1024 * 1024;
+export const DEFAULT_STREAM_PART_SIZE_BYTES = 8 * 1024 * 1024;
+
+export interface UploadStreamInput {
+  key: string;
+  /** Đọc dần; hàm chỉ đọc tiếp khi phần trước đã gửi, nên RAM giữ tối đa vài phần. */
+  body: AsyncIterable<Uint8Array | string>;
+  contentType: string;
+  contentEncoding?: string;
+  /** Không nhỏ hơn MIN_PART_SIZE_BYTES. Mặc định 8 MB. */
+  partSizeBytes?: number;
+}
+
+export interface UploadStreamResult {
+  bytes: number;
+}
+
+export interface GetDownloadUrlInput {
+  key: string;
+  expiresInSeconds: number;
+  /** Tên file trình duyệt lưu xuống. */
+  fileName: string;
+}
+
 /**
  * Code nghiệp vụ chỉ phụ thuộc interface này, để test chạy bằng bộ nhớ mà không cần mạng.
  * Mọi tham số `key` là khoá đầy đủ, lấy từ resolveKey, và là giá trị lưu trong database.
@@ -52,6 +77,37 @@ export interface ObjectStorage {
   /** @throws {ObjectNotFoundError} */
   getObject(key: string): Promise<Readable>;
   putObject(input: PutObjectInput): Promise<void>;
+  /**
+   * Ghi file do server tạo ra theo dòng chảy (nhiều phần), không cần biết trước kích thước.
+   * Lỗi giữa chừng thì huỷ phần đã gửi, không để lại file dở.
+   */
+  uploadStream(input: UploadStreamInput): Promise<UploadStreamResult>;
+  /** Link ký sẵn để tải một file riêng tư, có tên file khi lưu. */
+  getDownloadUrl(input: GetDownloadUrlInput): Promise<string>;
+  /** Không có file thì coi như đã xoá. */
+  deleteObject(key: string): Promise<void>;
+}
+
+/** Gom các đoạn của dòng chảy thành từng phần đúng kích thước; phần cuối có thể nhỏ hơn. */
+export async function* chunkIntoParts(
+  body: AsyncIterable<Uint8Array | string>,
+  partSizeBytes: number,
+): AsyncGenerator<Buffer> {
+  let pending: Buffer[] = [];
+  let pendingBytes = 0;
+  for await (const chunk of body) {
+    const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    pending.push(buffer);
+    pendingBytes += buffer.byteLength;
+    while (pendingBytes >= partSizeBytes) {
+      const joined = Buffer.concat(pending, pendingBytes);
+      yield joined.subarray(0, partSizeBytes);
+      const rest = joined.subarray(partSizeBytes);
+      pending = rest.byteLength > 0 ? [rest] : [];
+      pendingBytes = rest.byteLength;
+    }
+  }
+  if (pendingBytes > 0) yield Buffer.concat(pending, pendingBytes);
 }
 
 export class UploadExpiredError extends Error {

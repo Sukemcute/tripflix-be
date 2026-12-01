@@ -1,5 +1,20 @@
+import { createIdempotencyKeysTable } from '@tripflix/idempotency';
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  check,
+  doublePrecision,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 /** Mọi bảng của module analytics khai báo trong schema này. */
 export const analyticsSchema = pgSchema('analytics');
@@ -86,5 +101,77 @@ export const bookingFunnelEvents = analyticsSchema.table(
     index('idx_booking_funnel_events_occurred').on(t.occurredAt),
     index('idx_booking_funnel_events_post_occurred').on(t.postId, t.occurredAt),
     index('idx_booking_funnel_events_order').on(t.orderId),
+    // Một đơn chỉ một dòng order: commerce phát order.paid hai lần (eventId khác) thì doanh thu không bị nhân đôi.
+    uniqueIndex('uq_booking_funnel_events_order_paid')
+      .on(t.orderId)
+      .where(sql`${t.stage} = 'order'`),
   ],
 );
+
+/**
+ * Hàng đợi xuất báo cáo (TF123). Mỗi dòng là một file; nhiều người cùng xin một báo cáo thì dùng chung một dòng
+ * (gộp theo dedupe_key khi dedupe_active). Worker giành việc bằng FOR UPDATE SKIP LOCKED và giữ lease có mã (lease_id):
+ * worker cũ hết lease thì mọi lệnh ghi của nó bị bỏ qua vì sai mã.
+ */
+export const reportExports = analyticsSchema.table(
+  'report_exports',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    params: jsonb('params').$type<Record<string, unknown>>().notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    // Còn nhận yêu cầu mới gộp vào không. Tắt khi job lỗi hẳn, hết hạn, hoặc quá reusable_until.
+    isDedupeActive: boolean('dedupe_active').notNull().default(true),
+    reusableUntil: at('reusable_until'),
+    status: text('status').notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    runAfter: at('run_after').notNull().defaultNow(),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    // Chỉ xuất dòng đã ghi trước mốc này: chạy lại (sau lỗi) vẫn ra đúng dữ liệu cũ, không cần giữ transaction dài.
+    snapshotAt: at('snapshot_at').notNull(),
+    expectedRows: integer('expected_rows'),
+    progressRows: integer('progress_rows').notNull().default(0),
+    rowCount: integer('row_count'),
+    fileName: text('file_name').notNull(),
+    fileKey: text('file_key'),
+    fileBytes: bigint('file_bytes', { mode: 'number' }),
+    error: text('error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+    expiresAt: at('expires_at'),
+  },
+  (t) => [
+    check(
+      'ck_report_exports_status',
+      sql`${t.status} IN ('queued', 'running', 'succeeded', 'failed', 'expired')`,
+    ),
+    uniqueIndex('uq_report_exports_dedupe_key').on(t.dedupeKey).where(sql`${t.isDedupeActive}`),
+    index('idx_report_exports_claim')
+      .on(t.status, t.runAfter)
+      .where(sql`${t.status} IN ('queued', 'running')`),
+    index('idx_report_exports_expires')
+      .on(t.expiresAt)
+      .where(sql`${t.status} = 'succeeded'`),
+  ],
+);
+
+/** Ai đã xin file nào: để mỗi người thấy và tải file của mình, kể cả file dùng chung. */
+export const reportExportRequests = analyticsSchema.table(
+  'report_export_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    exportId: uuid('export_id').notNull(),
+    requestedBy: uuid('requested_by').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'fk_report_export_requests_export_id', columns: [t.exportId], foreignColumns: [reportExports.id] }),
+    uniqueIndex('uq_report_export_requests_export_user').on(t.exportId, t.requestedBy),
+    index('idx_report_export_requests_user').on(t.requestedBy, t.createdAt),
+  ],
+);
+
+/** Chống gửi lại POST xuất báo cáo (RULES §10). */
+export const analyticsIdempotencyKeys = createIdempotencyKeysTable(analyticsSchema);

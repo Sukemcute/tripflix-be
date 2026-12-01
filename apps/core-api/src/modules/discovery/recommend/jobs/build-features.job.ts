@@ -51,7 +51,7 @@ export class BuildFeaturesJob implements OnApplicationBootstrap, OnApplicationSh
     try {
       await this.runs.track('recommend_build', trigger, async (signal) => {
         // Hồ sơ khách sạn, chuyến bay (TF39) không phụ thuộc bài: dựng trước, kể cả khi lượt bài bị bỏ.
-        const products = await this.products.runCycle();
+        const products = await this.products.runCycle(undefined, signal);
         signal?.throwIfAborted();
         const result = await this.features.runCycle(undefined, undefined, signal);
         if (result === null) {

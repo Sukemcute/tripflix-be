@@ -31,6 +31,13 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
   let fixture: RedisFixture;
   let redis: Redis;
   let bus: RedisStreamsEventBus;
+  /** Kết nối riêng của consumer trong test; đóng trước khi tắt Redis để không báo lỗi kết nối ra stderr. */
+  const connections: Redis[] = [];
+  const duplicate = () => {
+    const connection = redis.duplicate();
+    connections.push(connection);
+    return connection;
+  };
 
   beforeAll(async () => {
     fixture = await startRedis();
@@ -38,6 +45,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
     bus = new RedisStreamsEventBus(redis);
   });
   afterAll(async () => {
+    for (const connection of connections) connection.disconnect();
     redis?.disconnect();
     await fixture?.stop();
   });
@@ -49,7 +57,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
     const { calls, metrics } = fakeMetrics();
     let shouldFail = true;
     const consumer = new RedisStreamsConsumer({
-      redis: redis.duplicate(),
+      redis: duplicate(),
       group: 'core-analytics',
       consumer: 'replica-1',
       streams: [STREAMS.access],
@@ -78,7 +86,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
   it('chụp lag, pending, consumer và dead-letter; group không ai đọc thì lag tăng', async () => {
     const { metrics } = fakeMetrics();
     const consumer = new RedisStreamsConsumer({
-      redis: redis.duplicate(),
+      redis: duplicate(),
       group: 'core-analytics',
       consumer: 'replica-1',
       streams: [STREAMS.content],
@@ -112,7 +120,7 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
     const content = snapshot.streams.find((s) => s.stream === STREAMS.content)!;
     expect(content.length).toBe(3);
     expect(content.groups).toHaveLength(1);
-    expect(content.groups[0]).toMatchObject({ name: 'core-analytics', lag: 2, pending: 0 });
+    expect(content.groups[0]).toMatchObject({ name: 'core-analytics', lag: 2, hasUndelivered: true, pending: 0 });
     expect(content.groups[0]!.lastDeliveredAt).toBeGreaterThan(0);
     expect(content.groups[0]!.consumers).toEqual([
       expect.objectContaining({ name: 'replica-1', pending: 0 }),
@@ -130,5 +138,62 @@ describe('Đo dây chuyền sự kiện trên Redis thật (TF122)', () => {
       type: 'content.post.viewed',
       reason: 'Giao quá 5 lần',
     });
+  });
+
+  it('Redis không đếm được lag (có XDEL) thì vẫn biết group còn sự kiện chưa giao', async () => {
+    const { metrics } = fakeMetrics();
+    const consumer = new RedisStreamsConsumer({
+      redis: duplicate(),
+      group: 'core-analytics',
+      consumer: 'replica-1',
+      streams: [STREAMS.content],
+      handler: async () => undefined,
+      blockMs: 50,
+      metrics,
+    });
+    await consumer.ensureGroups();
+    await bus.publish(STREAMS.content, createEvent('content.post.published'));
+    await consumer.pollOnce();
+    const undeliveredId = await bus.publish(STREAMS.content, createEvent('content.post.published'));
+    await bus.publish(STREAMS.content, createEvent('content.post.published'));
+    // Xoá một bản ghi group chưa đọc: Redis không còn tính được lag.
+    await redis.xdel(STREAMS.content, undeliveredId);
+
+    const snapshot = await readPipelineSnapshot(redis, { streams: [STREAMS.content] });
+
+    expect(snapshot.streams[0]!.groups[0]).toMatchObject({ lag: null, hasUndelivered: true, pending: 0 });
+  });
+
+  it('lúc bật, xoá consumer cũ đã im và không giữ việc; giữ lại consumer còn giữ việc', async () => {
+    const make = (name: string, handler: () => Promise<void>) =>
+      new RedisStreamsConsumer({
+        redis: duplicate(),
+        group: 'core-analytics',
+        consumer: name,
+        streams: [STREAMS.content],
+        handler,
+        blockMs: 50,
+        claimIdleMs: 60_000,
+        metrics: fakeMetrics().metrics,
+        pruneIdleConsumersAfterMs: 50,
+      });
+    const finished = make('container-old', async () => undefined);
+    await finished.ensureGroups();
+    await bus.publish(STREAMS.content, createEvent('content.post.published'));
+    await finished.pollOnce(); // xử lý xong, XACK: không giữ việc
+    const holding = make('container-crashed', async () => {
+      throw new Error('chết giữa chừng');
+    });
+    await bus.publish(STREAMS.content, createEvent('content.post.published'));
+    await holding.pollOnce(); // lỗi, không XACK: còn giữ 1 việc
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    const removed = await make('container-new', async () => undefined).pruneIdleConsumers();
+
+    const names = ((await redis.xinfo('CONSUMERS', STREAMS.content, 'core-analytics')) as string[][]).map(
+      (row) => row[row.indexOf('name') + 1],
+    );
+    expect(removed).toBe(1);
+    expect(names).toEqual(['container-crashed']);
   });
 });

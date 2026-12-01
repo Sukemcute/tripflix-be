@@ -33,6 +33,7 @@ export interface TargetSnapshot {
   targetId: string;
   postId: string;
   authorId: string;
+  createdAt: Date;
   text: string;
   status: string;
   version: string;
@@ -401,6 +402,7 @@ export class ModerationRepository {
             targetId,
             postId: post.id,
             authorId: post.authorId,
+            createdAt: post.publishedAt ?? post.createdAt,
             text: [post.title, post.body, ...post.hashtags].join('\n'),
             status: post.status,
             version: contentVersion(postEvidence(post).text, post.coverMediaId, post.mediaIds),
@@ -424,6 +426,7 @@ export class ModerationRepository {
           targetId,
           postId: comment.postId,
           authorId: comment.authorId,
+          createdAt: comment.createdAt,
           text: comment.body,
           creatorReview: comment.creatorReview,
           platformHeld: comment.platformHeld,

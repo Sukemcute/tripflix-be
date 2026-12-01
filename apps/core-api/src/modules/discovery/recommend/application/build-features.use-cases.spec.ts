@@ -132,6 +132,26 @@ describe('BuildFeaturesUseCases', () => {
       expect(store.replacePostScores).toHaveBeenCalledWith('hot@v0', [{ postId: 'p1', score: 3, features: {}, postType: 'video' }]);
     });
 
+    it('dừng giữa các trang đọc bài: không đọc trang sau, không tính, không ghi', async () => {
+      const { store } = setup();
+      const controller = new AbortController();
+      const listPosts = vi.fn(async () => {
+        controller.abort(new Error('Dừng khẩn cấp: thử'));
+        return { items: [], nextCursor: 'next' };
+      });
+      const catalog: RecommendCatalog = {
+        listPosts,
+        listHotelProvinces: () => Promise.resolve({ items: [], nextCursor: null }),
+        getVisiblePosts: () => Promise.resolve([]),
+      };
+      const useCases = new BuildFeaturesUseCases(store as unknown as RecommendStore, catalog);
+      await expect(useCases.runCycle(NOW, undefined, controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
+      expect(listPosts).toHaveBeenCalledTimes(1);
+      expect(store.countPostInteractions).not.toHaveBeenCalled();
+      expect(store.replacePostScores).not.toHaveBeenCalled();
+      expect(store.setJobState).not.toHaveBeenCalled();
+    });
+
     it('thread bị kill khi đang tính: ném lý do dừng, không ghi điểm', async () => {
       const { store } = setup();
       const controller = new AbortController();
@@ -233,6 +253,21 @@ describe('BuildFeaturesUseCases', () => {
         expect(store.insertTextVectors).not.toHaveBeenCalled();
         expect(binsOfP1(store)).not.toHaveProperty('exp:bien');
       }
+    });
+
+    it('dừng khẩn cấp lúc đang lấy vector caption: ném lý do dừng (không coi là AI lỗi), không ghi điểm', async () => {
+      const controller = new AbortController();
+      const embedder = {
+        embed: vi.fn(async () => {
+          controller.abort(new Error('Dừng khẩn cấp: thử'));
+          throw controller.signal.reason;
+        }),
+      };
+      const { store, useCases } = setup(embedder);
+      withProfileV1(store);
+      await expect(useCases.runCycle(NOW, undefined, controller.signal)).rejects.toThrow('Dừng khẩn cấp: thử');
+      expect(store.replacePostScores).not.toHaveBeenCalled();
+      expect(store.setJobState).not.toHaveBeenCalled();
     });
 
     it('thuật toán đang bật không đọc ngăn từ caption (v0): không đọc cache, không gọi AI', async () => {

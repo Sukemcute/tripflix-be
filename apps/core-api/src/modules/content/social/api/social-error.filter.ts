@@ -1,4 +1,4 @@
-import { Catch, HttpStatus, Logger, type ArgumentsHost } from '@nestjs/common';
+import { Catch, HttpException, HttpStatus, Logger, type ArgumentsHost } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Response } from 'express';
 import { DATABASE_UNAVAILABLE_MESSAGE, RETRY_AFTER_SECONDS, isDatabaseUnavailable } from '../../../commerce/index.js';
@@ -24,6 +24,12 @@ export class SocialErrorFilter extends BaseExceptionFilter {
 
   override catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
+    if (exception instanceof HttpException && exception.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+      const body = exception.getResponse();
+      if (typeof body === 'object' && 'retryAfterSeconds' in body && typeof body.retryAfterSeconds === 'number') {
+        res.setHeader('Retry-After', String(body.retryAfterSeconds));
+      }
+    }
     if (exception instanceof DomainException) {
       const status = statusOf(exception);
       res.status(status).json({ statusCode: status, message: exception.message });

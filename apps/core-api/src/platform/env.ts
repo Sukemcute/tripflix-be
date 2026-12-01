@@ -86,6 +86,9 @@ export const coreEnvSchema = baseEnvSchema
     MODERATION_SERVICE_CLIENT_SECRET: OptionalStringSchema,
     MODERATION_AI_THRESHOLD: z.coerce.number().min(0).max(1).default(0.8),
     MODERATION_REPORT_THRESHOLD: z.coerce.number().int().min(1).default(3),
+    MODERATION_COMMENT_RATE_LIMIT_ENABLED: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+    // Compatibility for deployments that configured the previous automatic lock.
+    MODERATION_AUTO_LOCK_COMMENTS: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
     MODERATION_ALLOWED_DOMAINS: z.string().default('tripflix.vn,maps.google.com,maps.app.goo.gl'),
     DATABASE_URL_ACCESS: z.string(),
     DATABASE_URL_CONTENT: z.string(),
@@ -137,6 +140,13 @@ export const coreEnvSchema = baseEnvSchema
     S3_MEDIA_BUCKET: z.string().default('tripflix-media-dev'),
     S3_KEY_PREFIX: z.string().default('dev/unknown/'),
     MEDIA_CDN_URL: OptionalStringSchema,
+    // TF123: xuất báo cáo chạy nền. Số job chạy song song mỗi replica worker (cũng là số kết nối pool riêng của export,
+    // cộng 1); hàng đợi tối đa trước khi trả 503; số file chưa xong tối đa của một người trước khi trả 429.
+    ANALYTICS_EXPORT_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+    ANALYTICS_EXPORT_MAX_QUEUED: z.coerce.number().int().min(1).max(100_000).default(500),
+    ANALYTICS_EXPORT_MAX_ACTIVE_PER_USER: z.coerce.number().int().min(1).max(1_000).default(5),
+    // Chỉ bật trong buổi đo tải: cho xuất dòng giả sinh trong Postgres, không đọc bảng thật.
+    ANALYTICS_EXPORT_SYNTHETIC_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
     // TF82: cookie ký để CloudFront chỉ trả video cho app, web của Tripflix. Trống cả hai: không ký (máy dev).
     // Key Pair ID là ID public key trong key group gắn vào behavior video của distribution.
     CLOUDFRONT_KEY_PAIR_ID: OptionalStringSchema,

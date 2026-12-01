@@ -16,6 +16,8 @@ import type { CoreEnv } from '../../platform/env.js';
 import { CORE_ENV, DB_POOLS, REDIS, type DbPools } from '../../platform/tokens.js';
 import { accessIdempotencyKeys } from './db/schema/index.js';
 import { AdminEmailUpdateController, EmailUpdateImagesController, EmailUpdateSubscriptionController } from './email-updates/api/email-update.controller.js';
+import { AdminAccountLockEmailController } from './email-updates/api/account-lock-email.controller.js';
+import { AccountLockEmailTemplates } from './email-updates/application/account-lock-email-templates.js';
 import { EmailUpdateUseCases } from './email-updates/application/email-update.use-cases.js';
 import { EmailUpdateRepository } from './email-updates/infra/email-update.repository.js';
 import { AccountController } from './account/api/account.controller.js';
@@ -64,6 +66,8 @@ import { AccessFacade } from './access.facade.js';
 import { createMediaAvatarImages } from './account/infra/media-avatar-images.js';
 import { AdminController } from './staff/api/admin.controller.js';
 import { StaffUseCases } from './staff/application/staff.use-cases.js';
+import { CommentAbuse } from './staff/application/comment-abuse.js';
+import { AccountModeration } from './staff/application/account-moderation.js';
 import { AdminModuleAccess } from './staff/application/admin-module-access.js';
 import { AdminModuleAccessController } from './staff/api/admin-module-access.controller.js';
 import { AdminModuleAccessInterceptor } from './staff/api/admin-module-access.interceptor.js';
@@ -182,6 +186,7 @@ export class AccessInfraModule {}
     AdminController,
     AdminModuleAccessController,
     AdminEmailUpdateController,
+    AdminAccountLockEmailController,
     EmailUpdateImagesController,
     EmailUpdateSubscriptionController,
     UserSearchController,
@@ -192,6 +197,9 @@ export class AccessInfraModule {}
     PasswordResetUseCases,
     EmailVerificationUseCases,
     StaffUseCases,
+    AccountLockEmailTemplates,
+    CommentAbuse,
+    AccountModeration,
     AdminModuleAccess,
     { provide: APP_INTERCEPTOR, useClass: AdminModuleAccessInterceptor },
     EmailUpdateUseCases,
@@ -206,6 +214,6 @@ export class AccessInfraModule {}
     AccessFacade,
     { provide: AVATAR_IMAGES, inject: [ModuleRef], useFactory: (moduleRef: ModuleRef) => createMediaAvatarImages(moduleRef) },
   ],
-  exports: [AccessFacade],
+  exports: [AccessFacade, CommentAbuse, AccountModeration],
 })
 export class AccessModule {}

@@ -597,6 +597,13 @@ export class AuthUseCases {
     provider: 'password' | 'google' | 'admin_handoff' = 'password',
     loginChallengeId?: string,
   ): Promise<SessionRecord> {
+    // Serialize session creation with account locking so a login in flight cannot escape revocation.
+    const current = await this.store.users.lockById(user.id);
+    if (current?.status !== 'active' || current.role !== user.role) {
+      if (provider === 'google') throw new AccessError('google_invalid', GOOGLE_LOGIN_FAILED_MESSAGE);
+      if (provider === 'admin_handoff') throw new AccessError('forbidden', ADMIN_HANDOFF_FORBIDDEN_MESSAGE);
+      throw new AccessError('invalid_credentials', INVALID_CREDENTIALS_MESSAGE);
+    }
     if (
       loginChallengeId &&
       !(await this.store.registrationChallenges.consume(`login:${user.email}`, loginChallengeId, this.now()))

@@ -40,11 +40,15 @@ const funnelRows = ({ from, to }: FunnelWindow) => sql`
 export class DrizzleBookingFunnelStore implements BookingFunnelStore {
   constructor(private readonly db: Db) {}
 
+  /**
+   * Trả false khi dòng đã có: trùng eventId (giao lại), hoặc đơn đã có dòng order (commerce phát order.paid lần nữa
+   * với eventId khác). Không chỉ định target để bỏ qua cả hai loại trùng; chỉ định target id thì trùng đơn sẽ ném lỗi.
+   */
   async insert(record: BookingFunnelRecord): Promise<boolean> {
     const rows = await this.db
       .insert(bookingFunnelEvents)
       .values(record)
-      .onConflictDoNothing({ target: bookingFunnelEvents.id })
+      .onConflictDoNothing()
       .returning({ id: bookingFunnelEvents.id });
     return rows.length > 0;
   }

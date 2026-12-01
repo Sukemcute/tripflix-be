@@ -60,7 +60,8 @@ Số HTTP không nói được consumer có đang làm việc không: consumer `
   - `lagging`: tồn từ 100 sự kiện;
   - `stalled`: còn việc mà không consumer nào hoạt động;
   - `idle`: không consumer, không việc.
-- Consumer được coi là hoạt động khi đã gọi Redis trong 60 giây qua, hoặc đang giữ việc chưa quá 15 phút (video-worker chuyển mã lâu). Replica đã tắt vẫn còn tên trong `XINFO CONSUMERS` nhưng không được tính.
+- Consumer được coi là hoạt động khi đã gọi Redis trong 60 giây qua, hoặc đang giữ việc chưa quá ngưỡng của group: 2 phút mặc định (bằng `claimIdleMs` 60 giây cộng dư), 15 phút với `video-worker` vì chuyển mã lâu (`CONSUMER_BUSY_MAX_MS_BY_GROUP` trong `libs/event-bus`). Replica đã tắt vẫn còn tên trong `XINFO CONSUMERS` nhưng không được tính; lúc consumer bật, tên nào im quá 24 giờ và không giữ việc thì bị xoá (`pruneIdleConsumersAfterMs`).
+- Khi Redis không đếm được `lag` (có bản ghi bị `XDEL` trong đoạn group chưa đọc), group vẫn được xếp `stalled` nhờ so `last-delivered-id` của group với `last-generated-id` của stream (`hasUndelivered`).
 - Dead-letter: tổng số, đếm theo group trong 500 bản ghi mới nhất, 10 bản ghi gần nhất (chỉ loại sự kiện và lý do, không trả payload).
 
 PromQL gợi ý để đặt cảnh báo:
@@ -73,6 +74,25 @@ max by (tripflix_consumer_group, tripflix_stream)(tripflix_events_lag) > 0
 # Có sự kiện mới vào dead-letter trong 15 phút
 increase(tripflix_events_processed_total{tripflix_outcome="dead_letter"}[15m]) > 0
 ```
+
+## Xuất báo cáo (TF123)
+
+| Metric | Nhãn | Đọc thế nào |
+|---|---|---|
+| `tripflix.exports.requests` | `tripflix.export.outcome`: `created`, `deduplicated`, `rejected_user`, `rejected_queue` | Tỉ lệ gộp cao là tốt (nhiều người xem cùng báo cáo). `rejected_queue` tăng nghĩa là hàng đợi đầy: tăng `ANALYTICS_EXPORT_CONCURRENCY` hoặc thêm replica worker |
+| `tripflix.exports.jobs` | `tripflix.export.status`: `queued`, `running` | `running` không vượt concurrency × số replica worker; `queued` giảm dần sau đợt đông |
+| `tripflix.exports.runs` | `tripflix.export.outcome`: `succeeded`, `retry`, `failed`, `released`, `lease_lost` | `lease_lost` xuất hiện khi worker chết giữa chừng hoặc một lô chạy quá 2 phút |
+| `tripflix.exports.duration`, `.rows`, `.bytes` | | Thời gian, số dòng, dung lượng nén mỗi file |
+
+Gợi ý cảnh báo:
+
+```promql
+# Hàng đợi xuất không giảm trong 15 phút: worker kẹt hoặc thiếu
+min_over_time(tripflix_exports_jobs{tripflix_export_status="queued"}[15m]) > 0
+  and on() delta(tripflix_exports_runs_total{tripflix_export_outcome="succeeded"}[15m]) == 0
+```
+
+Kết nối của pool export hiện trong `pg_stat_activity` với `application_name = 'core-api:analytics-export'`.
 
 ## Lưu trữ và giới hạn
 

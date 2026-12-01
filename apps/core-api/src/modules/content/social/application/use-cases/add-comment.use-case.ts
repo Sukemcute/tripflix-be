@@ -1,4 +1,5 @@
 import type { ContentGatePort } from '../ports/content-gate.port.js';
+import type { CommentAbuse } from '../../../../access/index.js';
 import { ForbiddenException } from '@nestjs/common';
 import { matchesCommentKeywords } from '../../domain/comment-filter.js';
 import { Transactional } from '@tripflix/db';
@@ -45,13 +46,15 @@ export class AddCommentUseCase {
     private readonly gate?: ContentGatePort,
     // Không có (test dựng tay) thì luôn chờ khoá dòng bài như bước 1.
     private readonly counterDeltas?: PostCounterDeltaRepository,
+    private readonly commentAbuse?: Pick<CommentAbuse, 'check'>,
   ) {}
 
   async execute(
     command: AddCommentCommand,
   ): Promise<CommentRecord & { replyToCommentId: string | null; replyToExcerpt: string | null }> {
     const { body, mentions } = Comment.prepareContent(command.body, command.mentions);
-    const shouldHold = this.gate?.precheck(body).shouldHold ?? false;
+    const screening = this.gate?.precheck(body);
+    const shouldHold = screening?.shouldHold ?? false;
 
     // Đọc, kiểm và tra tên trước khi khoá dòng bài: trong khoá chỉ còn phần ghi (TF99).
     // Bài và luồng được kiểm lại sau khi khoá, vì có thể vừa bị ẩn, xoá trong lúc chuẩn bị.
@@ -60,6 +63,10 @@ export class AddCommentUseCase {
     const thread = command.parentCommentId
       ? await this.findThread(command.postId, command.parentCommentId)
       : null;
+    await this.commentAbuse?.check(command.authorId, {
+      postId: command.postId,
+      hasProfanity: screening?.hasProfanity ?? false,
+    });
     const displayIds = thread ? [command.authorId, thread.parent.authorId] : [command.authorId];
     const names = await this.userDirectory?.getDisplayNames(displayIds).catch(() => undefined);
 
