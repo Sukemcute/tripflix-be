@@ -39,12 +39,14 @@ import type {
   UserRepository,
 } from '../application/ports.js';
 import { VIETNAMESE_TRANSLATE_FROM, VIETNAMESE_TRANSLATE_TO } from '../../account/domain/name-search.js';
+import { pickFreeUsername } from '../../account/domain/username.js';
 
 const mapUserRow = (row: UserRow): UserRecord => ({
   id: row.id,
   email: row.email,
   passwordHash: row.passwordHash,
   displayName: row.displayName,
+  username: row.username,
   role: row.role as Role,
   status: row.status as UserRecord['status'],
   createdAt: row.createdAt,
@@ -60,6 +62,17 @@ const mapUserRow = (row: UserRow): UserRecord => ({
   avatarSource: row.avatarSource as UserRecord['avatarSource'],
   avatarDecor: row.avatarDecor,
 });
+
+// Mỗi lần va chạm có ít nhất một request thắng, nên n request cùng tên cùng lúc cần tối đa n lần thử.
+const MAX_USERNAME_ATTEMPTS = 10;
+
+/** Lỗi unique của Postgres (23505); drizzle có thể bọc lỗi gốc trong cause. */
+function isUniqueViolation(err: unknown): boolean {
+  for (let e: unknown = err; typeof e === 'object' && e !== null; e = (e as { cause?: unknown }).cause) {
+    if ((e as { code?: unknown }).code === '23505') return true;
+  }
+  return false;
+}
 
 const mapSessionRow = (row: SessionRow): SessionRecord => ({
   id: row.id,
@@ -104,7 +117,7 @@ class DrizzleUserRepository implements UserRepository {
   async findPublicAuthorsByIds(ids: string[]) {
     if (ids.length === 0) return [];
     const rows = await this.db
-      .select({ id: users.id, displayName: users.displayName, avatarUrl: users.avatarUrl, status: users.status })
+      .select({ id: users.id, displayName: users.displayName, username: users.username, avatarUrl: users.avatarUrl, status: users.status })
       .from(users)
       .where(inArray(users.id, ids));
     return rows.map((row) => ({ ...row, status: row.status as UserRecord['status'] }));
@@ -123,10 +136,26 @@ class DrizzleUserRepository implements UserRepository {
     return row ? mapUserRow(row) : null;
   }
 
-  async insert({ personal, terms, avatar, ...user }: NewUser) {
+  async findTakenUsernames(candidates: string[]) {
+    if (candidates.length === 0) return new Set<string>();
+    const rows = await this.db.select({ username: users.username }).from(users).where(inArray(users.username, candidates));
+    return new Set(rows.map((r) => r.username));
+  }
+
+  async insert({ personal, terms, avatar, username, ...user }: NewUser) {
     const values = { ...user, ...personal, ...avatar, termsVersion: terms?.version, termsAcceptedAt: terms?.acceptedAt };
-    const [row] = await this.db.insert(users).values(values).onConflictDoNothing({ target: users.email }).returning();
-    return row ? mapUserRow(row) : null;
+    // Không chỉ định cột xung đột: trùng email hay trùng username đều trả rỗng, không làm hỏng transaction đang mở.
+    const tryInsert = async (name: string) => {
+      const [row] = await this.db.insert(users).values({ ...values, username: name }).onConflictDoNothing().returning();
+      return row ? mapUserRow(row) : null;
+    };
+    if (username) return tryInsert(username);
+    for (let attempt = 0; attempt < MAX_USERNAME_ATTEMPTS; attempt += 1) {
+      const created = await tryInsert(await pickFreeUsername(user.displayName, (c) => this.findTakenUsernames(c)));
+      if (created) return created;
+      if (await this.findByEmail(user.email)) return null;
+    }
+    throw new Error(`Không sinh được username còn trống sau ${MAX_USERNAME_ATTEMPTS} lần thử`);
   }
 
   async listStaff() {
@@ -147,7 +176,9 @@ class DrizzleUserRepository implements UserRepository {
 
   async searchPublic({ query, bornOnOrBefore, limit, offset }: PublicUserSearchOptions) {
     // shortcut: quét tuần tự bảng users (đủ cho pilot vài nghìn tài khoản); lớn hơn thì thêm cột tên đã bỏ dấu + index trigram.
-    const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const pattern = `%${escapeLike(query)}%`;
+    const usernamePrefix = `${escapeLike(query.replace(/^@/, ''))}%`;
     const foldedName = sql`translate(lower(${users.displayName}), ${VIETNAMESE_TRANSLATE_FROM}, ${VIETNAMESE_TRANSLATE_TO})`;
     const rows = await this.db
       .select()
@@ -159,7 +190,10 @@ class DrizzleUserRepository implements UserRepository {
           isNotNull(users.emailVerifiedAt),
           or(isNull(users.dateOfBirth), lte(users.dateOfBirth, bornOnOrBefore)),
           // Ghi rõ ESCAPE (gửi dạng tham số): không dựa vào mặc định riêng của PostgreSQL.
-          sql`${foldedName} like ${pattern} escape ${'\\'}`,
+          or(
+            sql`${foldedName} like ${pattern} escape ${'\\'}`,
+            sql`${users.username} like ${usernamePrefix} escape ${'\\'}`,
+          ),
         ),
       )
       .orderBy(asc(users.displayName), asc(users.id))
@@ -202,6 +236,16 @@ class DrizzleUserRepository implements UserRepository {
     return this.patch(id, { avatarDecor });
   }
 
+  async updateUsername(id: string, username: string) {
+    try {
+      return await this.patch(id, { username });
+    } catch (err) {
+      // Request khác vừa lấy tên này. Transaction đang mở sẽ rollback vì use case báo lỗi cho người dùng.
+      if (isUniqueViolation(err)) return null;
+      throw err;
+    }
+  }
+
   async markEmailVerified(id: string, at: Date) {
     // coalesce: đã xác thực rồi thì giữ mốc đầu tiên, không đổi updated_at vô ích.
     const [row] = await this.db
@@ -215,7 +259,7 @@ class DrizzleUserRepository implements UserRepository {
   private async patch(
     id: string,
     values: Partial<
-      Pick<UserRow, 'status' | 'moderationLockSource' | 'displayName' | 'passwordHash' | 'phone' | 'dateOfBirth' | 'gender' | 'nationality' | 'travelPreferences' | 'avatarUrl' | 'avatarSource' | 'avatarDecor'>
+      Pick<UserRow, 'status' | 'moderationLockSource' | 'displayName' | 'username' | 'passwordHash' | 'phone' | 'dateOfBirth' | 'gender' | 'nationality' | 'travelPreferences' | 'avatarUrl' | 'avatarSource' | 'avatarDecor'>
     >,
   ) {
     const [row] = await this.db.update(users).set({ ...values, updatedAt: new Date() }).where(eq(users.id, id)).returning();

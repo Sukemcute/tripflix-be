@@ -16,7 +16,7 @@ import {
   Res,
   UseFilters,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConflictResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Authenticated, CurrentUser, type AuthUser } from '@tripflix/auth';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
@@ -28,6 +28,8 @@ import { AccountUseCases } from '../application/account.use-cases.js';
 import {
   AvatarDecorSchema,
   ChangePasswordDto,
+  ChangeUsernameDto,
+  ChangeUsernameRequestSchema,
   ChangePasswordRequestSchema,
   SessionDto,
   SetAvatarDto,
@@ -59,6 +61,19 @@ export class AccountController {
     @Req() req: Request,
   ) {
     return this.account.updateProfile(user, body, readRequestMeta(req));
+  }
+
+  /** Đổi @tên. Không giới hạn số lần; tên đã có người dùng: 409. Kiểm trước bằng GET /v1/users/username-available. */
+  @Put('me/username')
+  @ApiBody({ type: ChangeUsernameDto })
+  @ApiOkResponse({ type: MyProfileDto })
+  @ApiConflictResponse({ description: 'Tên người dùng đã có người dùng' })
+  changeUsername(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(ChangeUsernameRequestSchema)) body: z.infer<typeof ChangeUsernameRequestSchema>,
+    @Req() req: Request,
+  ) {
+    return this.account.changeUsername(user, body.username, readRequestMeta(req));
   }
 
   /** Đặt ảnh đại diện (TF109): tải ảnh lên qua POST /media/uploads trước, rồi gửi mediaId. Ảnh không hợp lệ: 400. */

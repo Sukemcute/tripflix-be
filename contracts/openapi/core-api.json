@@ -677,6 +677,45 @@
         ]
       }
     },
+    "/api/auth/me/username": {
+      "put": {
+        "operationId": "AccountController_changeUsername",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeUsernameDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Tên người dùng đã có người dùng"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/me/avatar": {
       "put": {
         "operationId": "AccountController_setAvatar",
@@ -1947,6 +1986,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserSearchResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bạn tìm kiếm quá nhanh, vui lòng thử lại sau ít phút"
+          }
+        },
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/username-available": {
+      "get": {
+        "operationId": "UserSearchController_checkUsername",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsernameAvailabilityDto"
                 }
               }
             }
@@ -9367,6 +9439,14 @@
             "maxLength": 30,
             "example": "Khang"
           },
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 30,
+            "pattern": "^[a-z0-9_][a-z0-9_.]{1,28}[a-z0-9_]$",
+            "example": "khang_nguyen",
+            "description": "Không gửi thì tự sinh từ tên hiển thị. Đã có người dùng: 409"
+          },
           "registrationId": {
             "type": "string",
             "format": "uuid"
@@ -9427,6 +9507,11 @@
           "displayName": {
             "type": "string"
           },
+          "username": {
+            "type": "string",
+            "example": "khang_nguyen",
+            "description": "@tên công khai, duy nhất, chữ thường"
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -9444,6 +9529,7 @@
           "id",
           "email",
           "displayName",
+          "username",
           "role",
           "createdAt"
         ]
@@ -9764,6 +9850,11 @@
           "displayName": {
             "type": "string"
           },
+          "username": {
+            "type": "string",
+            "example": "khang_nguyen",
+            "description": "@tên công khai, duy nhất, chữ thường"
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -9835,6 +9926,7 @@
           "id",
           "email",
           "displayName",
+          "username",
           "role",
           "createdAt",
           "emailVerified",
@@ -9894,6 +9986,22 @@
             ]
           }
         }
+      },
+      "ChangeUsernameDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 30,
+            "pattern": "^[a-z0-9_][a-z0-9_.]{1,28}[a-z0-9_]$",
+            "example": "khang_nguyen",
+            "description": "Gửi kèm @ hay chữ hoa cũng được, lưu chữ thường"
+          }
+        },
+        "required": [
+          "username"
+        ]
       },
       "SetAvatarDto": {
         "type": "object",
@@ -10122,6 +10230,11 @@
           "displayName": {
             "type": "string"
           },
+          "username": {
+            "type": "string",
+            "example": "khang_nguyen",
+            "description": "@tên công khai, duy nhất, chữ thường"
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -10146,6 +10259,7 @@
           "id",
           "email",
           "displayName",
+          "username",
           "role",
           "createdAt",
           "status"
@@ -10587,11 +10701,16 @@
           "displayName": {
             "type": "string",
             "example": "Bảo Lê"
+          },
+          "username": {
+            "type": "string",
+            "example": "bao_le"
           }
         },
         "required": [
           "id",
-          "displayName"
+          "displayName",
+          "username"
         ]
       },
       "UserSearchResponseDto": {
@@ -10615,6 +10734,29 @@
           "items",
           "page",
           "hasMore"
+        ]
+      },
+      "UsernameAvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "bao_le",
+            "description": "Tên sau khi chuẩn hoá (bỏ @, chữ thường): tên sẽ được lưu"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "example": "Tên người dùng này đã có người dùng"
+          }
+        },
+        "required": [
+          "username",
+          "isAvailable",
+          "message"
         ]
       },
       "AvatarDecorResponseDto": {
@@ -12019,6 +12161,11 @@
             "type": "string",
             "example": "Bảo Lê"
           },
+          "username": {
+            "type": "string",
+            "example": "bao_le",
+            "description": "@tên công khai, duy nhất"
+          },
           "followerCount": {
             "type": "number"
           },
@@ -12033,6 +12180,7 @@
         "required": [
           "id",
           "displayName",
+          "username",
           "followerCount",
           "followingCount",
           "likeCount"

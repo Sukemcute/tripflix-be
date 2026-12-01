@@ -145,6 +145,8 @@ async function seedState(ds: SimDataset, args: Args, env: z.infer<typeof EnvSche
             email: u.email,
             passwordHash,
             displayName: u.displayName,
+            // users.username NOT NULL, duy nhất: lấy từ uuid nên chạy lại vẫn ra cùng tên, không đụng người thật.
+            username: `sim_${u.id.replace(/-/g, '').slice(0, 12)}`,
             role: 'member' as const,
             status: 'active' as const,
             emailVerifiedAt: u.createdAt,

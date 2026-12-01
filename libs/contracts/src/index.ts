@@ -36,6 +36,8 @@ export const AccessUserRegisteredV1Schema = z.object({
   displayName: z.string().min(1),
   /** Ảnh đại diện (TF109); không có trong sự kiện cũ. */
   avatarUrl: z.string().nullable().optional(),
+  /** @tên công khai; không có trong sự kiện cũ. */
+  username: z.string().optional(),
 });
 export type AccessUserRegisteredV1 = z.infer<typeof AccessUserRegisteredV1Schema>;
 
@@ -64,6 +66,8 @@ export const AccessUserProfileUpdatedV1Schema = z.object({
   userId: z.uuid(),
   displayName: z.string().min(1),
   avatarUrl: z.string().nullable().optional(),
+  /** @tên công khai; không có: sự kiện cũ hoặc không đổi. */
+  username: z.string().optional(),
 });
 export type AccessUserProfileUpdatedV1 = z.infer<typeof AccessUserProfileUpdatedV1Schema>;
 

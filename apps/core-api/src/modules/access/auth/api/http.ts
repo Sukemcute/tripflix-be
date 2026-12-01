@@ -37,6 +37,7 @@ export class AccessErrorFilter implements ExceptionFilter {
     let http: HttpException;
     switch (err.code) {
       case 'email_taken':
+      case 'username_taken':
         http = new ConflictException(err.message);
         break;
       case 'not_found':

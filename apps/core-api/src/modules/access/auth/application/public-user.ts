@@ -7,6 +7,7 @@ export interface PublicUser {
   id: string;
   email: string;
   displayName: string;
+  username: string;
   role: Role;
   createdAt: string;
 }
@@ -16,6 +17,7 @@ export function mapPublicUser(user: UserRecord): PublicUser {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
+    username: user.username,
     role: user.role,
     createdAt: user.createdAt.toISOString(),
   };

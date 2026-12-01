@@ -17,6 +17,7 @@ import type {
   UserRecord,
 } from '../../application/ports.js';
 import { foldVietnamese } from '../../../account/domain/name-search.js';
+import { pickFreeUsername } from '../../../account/domain/username.js';
 
 /** Bản lưu trong bộ nhớ của AccessStore, dùng cho E2E (CI không có Postgres). Không có rollback. */
 export class MemoryAccessStore implements AccessStore {
@@ -43,18 +44,24 @@ export class MemoryAccessStore implements AccessStore {
     findPublicAuthorsByIds: async (ids: string[]) =>
       ids.flatMap((id) => {
         const u = this.userRows.get(id);
-        return u ? [{ id: u.id, displayName: u.displayName, avatarUrl: u.avatarUrl, status: u.status }] : [];
+        return u ? [{ id: u.id, displayName: u.displayName, username: u.username, avatarUrl: u.avatarUrl, status: u.status }] : [];
       }),
+    findTakenUsernames: async (candidates: string[]) => {
+      const taken = new Set([...this.userRows.values()].map((u) => u.username));
+      return new Set(candidates.filter((c) => taken.has(c)));
+    },
     findContactsByIds: async (ids: string[]) =>
       ids.flatMap((id) => {
         const u = this.userRows.get(id);
         return u ? [{ id: u.id, displayName: u.displayName, email: u.email, createdAt: u.createdAt }] : [];
       }),
     lockById: async (id: string) => this.userRows.get(id) ?? null,
-    insert: async ({ emailVerifiedAt = null, personal, terms, avatar, ...user }: NewUser) => {
-      if ([...this.userRows.values()].some((u) => u.email === user.email)) return null;
+    insert: async ({ emailVerifiedAt = null, personal, terms, avatar, username, ...user }: NewUser) => {
+      const existing = [...this.userRows.values()];
+      if (existing.some((u) => u.email === user.email || u.username === username)) return null;
       const row: UserRecord = {
         ...user,
+        username: username ?? (await pickFreeUsername(user.displayName, this.users.findTakenUsernames)),
         id: randomUUID(),
         status: 'active',
         createdAt: new Date(),
@@ -84,7 +91,7 @@ export class MemoryAccessStore implements AccessStore {
             u.role === 'member' &&
             u.emailVerifiedAt !== null &&
             (u.personal.dateOfBirth === null || u.personal.dateOfBirth <= bornOnOrBefore) &&
-            foldVietnamese(u.displayName).includes(query),
+            (foldVietnamese(u.displayName).includes(query) || u.username.startsWith(query.replace(/^@/, ''))),
         )
         .sort((a, b) => (a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : a.id.localeCompare(b.id)))
         .slice(offset, offset + limit),
@@ -106,6 +113,8 @@ export class MemoryAccessStore implements AccessStore {
     },
     updateAvatar: async (id: string, avatar: Pick<UserRecord, 'avatarUrl' | 'avatarSource'>) => this.patchUser(id, avatar),
     updateAvatarDecor: async (id: string, avatarDecor: UserRecord['avatarDecor']) => this.patchUser(id, { avatarDecor }),
+    updateUsername: async (id: string, username: string) =>
+      [...this.userRows.values()].some((u) => u.username === username && u.id !== id) ? null : this.patchUser(id, { username }),
     markEmailVerified: async (id: string, at: Date) => {
       const row = this.userRows.get(id);
       if (!row) return null;

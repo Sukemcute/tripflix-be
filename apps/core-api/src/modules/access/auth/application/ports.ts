@@ -12,6 +12,8 @@ export interface UserRecord {
   /** null: tài khoản chỉ đăng nhập bằng Google, chưa đặt mật khẩu. */
   passwordHash: string | null;
   displayName: string;
+  /** @tên công khai, duy nhất, chữ thường (account/domain/username.ts). */
+  username: string;
   role: Role;
   status: 'active' | 'locked';
   createdAt: Date;
@@ -127,6 +129,8 @@ export type NewUser = Pick<UserRecord, 'email' | 'passwordHash' | 'displayName' 
   terms?: { version: string; acceptedAt: Date };
   /** Chỉ khi tạo qua Google có ảnh (TF109). */
   avatar?: Pick<UserRecord, 'avatarUrl' | 'avatarSource'>;
+  /** Người dùng tự chọn (đã kiểm hợp lệ). Không có: store tự sinh tên còn trống từ displayName. */
+  username?: string;
 };
 
 export const AVATAR_IMAGES = Symbol('AVATAR_IMAGES');
@@ -155,16 +159,21 @@ export interface UserRepository {
   findByIds(ids: string[]): Promise<UserRecord[]>;
   /** Chỉ id và tên hiển thị theo id, không đọc hash mật khẩu hay thông tin cá nhân; id không tồn tại thì bỏ qua. */
   findDisplayNamesByIds(ids: string[]): Promise<Pick<UserRecord, 'id' | 'displayName'>[]>;
-  findPublicAuthorsByIds(ids: string[]): Promise<Pick<UserRecord, 'id' | 'displayName' | 'avatarUrl' | 'status'>[]>;
+  findPublicAuthorsByIds(ids: string[]): Promise<Pick<UserRecord, 'id' | 'displayName' | 'username' | 'avatarUrl' | 'status'>[]>;
+  /** Các username trong `candidates` đã có người dùng. */
+  findTakenUsernames(candidates: string[]): Promise<Set<string>>;
   /** Tên, email đăng ký và ngày đăng ký theo id (cho trang admin theo dõi hành vi, TF177); không đọc hash mật khẩu. */
   findContactsByIds(ids: string[]): Promise<Pick<UserRecord, 'id' | 'displayName' | 'email' | 'createdAt'>[]>;
-  /** Trả null khi email đã có người dùng. */
+  /**
+   * Trả null khi email đã có người dùng, hoặc username tự chọn đã có người dùng (kể cả request khác vừa lấy).
+   * Username tự sinh mà va chạm với request khác thì store tự sinh lại.
+   */
   insert(user: NewUser): Promise<UserRecord | null>;
   listStaff(): Promise<UserRecord[]>;
   /** Tìm theo email hoặc tên hiển thị (không phân biệt hoa thường), mới nhất trước. */
   search(options: { query?: string | undefined; limit: number; offset: number }): Promise<{ items: UserRecord[]; total: number }>;
   /**
-   * Tìm công khai theo tên hiển thị (không phân biệt hoa thường, dấu tiếng Việt). Chỉ thành viên (không nhân viên) đang active,
+   * Tìm công khai theo tên hiển thị (không phân biệt hoa thường, dấu tiếng Việt) hoặc đầu username (bỏ @ đầu). Chỉ thành viên (không nhân viên) đang active,
    * đã xác thực email, không phải trẻ em đã biết ngày sinh (sinh sau `bornOnOrBefore`).
    */
   searchPublic(options: PublicUserSearchOptions): Promise<UserRecord[]>;
@@ -177,6 +186,8 @@ export interface UserRepository {
   replacePasswordHash(id: string, currentHash: string, newHash: string): Promise<boolean>;
   updateAvatar(id: string, avatar: Pick<UserRecord, 'avatarUrl' | 'avatarSource'>): Promise<UserRecord | null>;
   updateAvatarDecor(id: string, avatarDecor: AvatarDecor | null): Promise<UserRecord | null>;
+  /** Trả null khi username đã có người khác dùng (kể cả request khác vừa lấy). */
+  updateUsername(id: string, username: string): Promise<UserRecord | null>;
   /** Đặt email_verified_at nếu đang trống (giữ mốc đầu tiên); trả người dùng sau khi đổi. */
   markEmailVerified(id: string, at: Date): Promise<UserRecord | null>;
 }
@@ -207,6 +218,7 @@ export type AuditAction =
   | 'auth.logout_all'
   | 'auth.session_revoked'
   | 'auth.profile_updated'
+  | 'auth.username_changed'
   | 'auth.avatar_updated'
   | 'auth.password_changed'
   | 'auth.password_change_failed'

@@ -1,0 +1,110 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e73d0203-55b3-462e-a6c9-d3f78676679b",
+  "prevIds": [
+    "ed576ca2-ad1d-4705-b0e7-81ba0e15e0c0"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "access",
+        "users",
+        "username"
+      ],
+      "writes": [
+        "s|col|access.users.username",
+        "n|col|access.users.username",
+        "e|col|access.users.username"
+      ],
+      "reads": [
+        "n|tbl|access.users",
+        "n|sch|access"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "access",
+        "users"
+      ],
+      "writes": [
+        "s|uq|access.users.uq_users_username",
+        "n|uq|access.users.uq_users_username",
+        "e|uq|access.users.uq_users_username",
+        "n|con|access.users.uq_users_username",
+        "n|rel|access.uq_users_username"
+      ],
+      "reads": [
+        "n|tbl|access.users",
+        "n|sch|access",
+        "n|col|access.users.username"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "access",
+        "users"
+      ],
+      "writes": [
+        "s|ck|access.users.ck_users_username",
+        "n|ck|access.users.ck_users_username",
+        "e|ck|access.users.ck_users_username",
+        "n|con|access.users.ck_users_username"
+      ],
+      "reads": [
+        "n|tbl|access.users",
+        "n|sch|access",
+        "n|col|access.users.username"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "users",
+        "name": "username",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "users",
+        "name": "uq_users_username",
+        "nameExplicit": true,
+        "columns": [
+          "username"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "access",
+        "table": "users",
+        "name": "ck_users_username",
+        "value": "\"username\" ~ '^[a-z0-9_][a-z0-9_.]{1,28}[a-z0-9_]$'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

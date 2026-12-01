@@ -5,6 +5,7 @@ export class AccessError extends Error {
       | 'invalid_credentials'
       | 'too_many_attempts'
       | 'email_taken'
+      | 'username_taken'
       | 'invalid_refresh'
       | 'session_revoked'
       | 'not_found'

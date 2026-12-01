@@ -16,6 +16,9 @@
         "string",
         "null"
       ]
+    },
+    "username": {
+      "type": "string"
     }
   },
   "required": [

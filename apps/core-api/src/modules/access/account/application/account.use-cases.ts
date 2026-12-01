@@ -24,6 +24,7 @@ import { AccessError } from '../../auth/domain/errors.js';
 import { ACCESS_TOKEN_TTL_SECONDS } from '../../auth/domain/refresh-rotation.js';
 import type { AvatarDecor } from '../domain/avatar-decor.js';
 import { isStaleTravelPreferences } from '../domain/travel-preferences.js';
+import { USERNAME_TAKEN_MESSAGE } from '../domain/username.js';
 
 export const WRONG_CURRENT_PASSWORD_MESSAGE = 'Mật khẩu hiện tại không đúng';
 export const SESSION_NOT_FOUND_MESSAGE = 'Không tìm thấy phiên đăng nhập';
@@ -72,6 +73,11 @@ export class AccountUseCases {
   async setAvatarDecor(actor: AuthUser, avatarDecor: AvatarDecor | null): Promise<MyProfile> {
     await this.loadUser(actor.userId);
     return mapMyProfile((await this.store.users.updateAvatarDecor(actor.userId, avatarDecor))!);
+  }
+
+  /** Đổi @tên (đã kiểm hợp lệ ở API): không giới hạn số lần, chỉ cần chưa có người khác dùng. */
+  async changeUsername(actor: AuthUser, username: string, meta: RequestMeta): Promise<MyProfile> {
+    return mapMyProfile(await this.applyUsernameChange(actor.userId, username, meta));
   }
 
   /** Chỉ ghi các trường thật sự đổi. Trả hồ sơ đầy đủ của chính mình (có thông tin cá nhân). */
@@ -165,6 +171,24 @@ export class AccountUseCases {
       const payload: AccessUserProfileUpdatedV1 = { userId, displayName: changes.displayName };
       await this.store.outbox.add({ type: 'access.user.profile_updated', userId, payload });
     }
+    return user;
+  }
+
+  @Transactional('access')
+  private async applyUsernameChange(userId: string, username: string, meta: RequestMeta): Promise<UserRecord> {
+    const before = await this.loadUser(userId);
+    if (before.username === username) return before;
+    // Unique ở database quyết định khi hai người cùng lấy một tên; null: người khác đã dùng.
+    const user = await this.store.users.updateUsername(userId, username);
+    if (!user) throw new AccessError('username_taken', USERNAME_TAKEN_MESSAGE);
+    await this.store.audit.record({
+      action: 'auth.username_changed',
+      actorUserId: userId,
+      ...meta,
+      meta: { oldUsername: before.username, newUsername: username },
+    });
+    const payload: AccessUserProfileUpdatedV1 = { userId, displayName: user.displayName, username };
+    await this.store.outbox.add({ type: 'access.user.profile_updated', userId, payload });
     return user;
   }
 
