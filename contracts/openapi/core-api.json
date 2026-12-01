@@ -21544,6 +21544,9 @@
               "booking_funnel",
               "user_activity",
               "ai_usage",
+              "booking_funnel_summary",
+              "user_activity_summary",
+              "ai_usage_summary",
               "synthetic"
             ],
             "example": "booking_funnel",
@@ -21607,6 +21610,9 @@
               "booking_funnel",
               "user_activity",
               "ai_usage",
+              "booking_funnel_summary",
+              "user_activity_summary",
+              "ai_usage_summary",
               "synthetic"
             ]
           },
