@@ -163,7 +163,7 @@ function userActivitySummarySource(db: Db, contacts: UserContactLookup): ExportS
       const { start, end } = windowOf(params);
       const rows = rowsOf(
         await db.execute(sql`
-          select user_id::text as user_id, ${sql.join(counts, sql`, `)},
+          select user_id::text as uid, ${sql.join(counts, sql`, `)},
             count(*) as total, ${vnTime('min(occurred_at)')} as first_at, ${vnTime('max(occurred_at)')} as last_at
           from analytics.user_activity_events
           where occurred_at >= ${ts(start)} and occurred_at < ${ts(end)}
@@ -173,13 +173,15 @@ function userActivitySummarySource(db: Db, contacts: UserContactLookup): ExportS
           order by user_id
           limit ${limit}`),
       );
-      const found = await contacts.getContacts(rows.map((r) => String(r.user_id)));
+      // Cột chữ đặt tên uid, không phải user_id: ORDER BY ưu tiên tên cột kết quả, sẽ sắp theo chữ thay vì theo uuid,
+      // lệch thứ tự với điều kiện user_id > cursor::uuid và làm sót người ở lô sau.
+      const found = await contacts.getContacts(rows.map((r) => String(r.uid)));
       const last = rows.at(-1);
       return {
         rows: rows.map((r) => {
-          const contact = found.get(String(r.user_id));
+          const contact = found.get(String(r.uid));
           return [
-            text(r.user_id),
+            text(r.uid),
             contact?.displayName ?? null,
             contact?.email ?? null,
             ...USER_ACTIVITY_KINDS.map((kind) => num(r[kind])),
@@ -188,7 +190,7 @@ function userActivitySummarySource(db: Db, contacts: UserContactLookup): ExportS
             text(r.last_at),
           ];
         }),
-        cursor: rows.length < limit || !last ? null : String(last.user_id),
+        cursor: rows.length < limit || !last ? null : String(last.uid),
       };
     },
   };
