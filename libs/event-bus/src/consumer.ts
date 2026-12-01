@@ -8,8 +8,12 @@ import { runInEventTrace } from './trace-context.js';
 /** Số bản ghi tối đa (xấp xỉ) của stream:dead-letter; cùng giá trị với worker của tripflix-ai. */
 export const DEAD_LETTER_MAXLEN = 10_000;
 
-/** Lỗi lần cuối của mỗi sự kiện chỉ để ghi vào lý do dead-letter; giữ chừng này sự kiện và cắt ngắn để không phình RAM. */
-const LAST_ERROR_MAX_ENTRIES = 1_000;
+/**
+ * Lỗi lần cuối của handler, lưu trong Redis (theo group, stream, sự kiện) để replica nào chốt dead-letter cũng đọc được,
+ * kể cả khi các lần lỗi trước nằm ở replica khác hoặc replica đã khởi động lại. Chỉ ghi lúc handler lỗi; hết hạn sau
+ * chừng này giây nếu sự kiện sau đó xử lý xong, nên không cần xoá trên đường thành công.
+ */
+const LAST_ERROR_TTL_SECONDS = 6 * 60 * 60;
 const LAST_ERROR_MAX_LENGTH = 300;
 
 export type ConsumerGroup = (typeof CONSUMER_GROUPS)[number];
@@ -61,9 +65,6 @@ export class RedisStreamsConsumer {
   private isRunning = false;
   private loop: Promise<void> = Promise.resolve();
   private readonly metrics: ConsumerMetrics;
-  /** Lỗi gần nhất của handler theo sự kiện, trong bộ nhớ replica này: replica khác (hoặc sau khởi động lại) không có. */
-  private readonly lastErrors = new Map<string, string>();
-
   constructor(private readonly options: RedisStreamsConsumerOptions) {
     this.metrics = options.metrics ?? createConsumerMetrics();
   }
@@ -199,7 +200,7 @@ export class RedisStreamsConsumer {
       return true;
     }
     if (deliveryCount > maxDeliveries) {
-      const lastError = this.lastErrors.get(errorKey(delivery));
+      const lastError = await this.readLastError(delivery);
       const reason = `Giao quá ${maxDeliveries} lần` + (lastError ? `. Lỗi lần cuối: ${lastError}` : '');
       await this.moveToDeadLetter(delivery, raw, new Error(reason));
       return true;
@@ -217,24 +218,35 @@ export class RedisStreamsConsumer {
       }, () => this.options.handler(event, delivery));
     } catch (err) {
       this.metrics.record('retry', labels, (performance.now() - startedAt) / 1000);
-      this.rememberError(delivery, err);
+      await this.rememberError(delivery, err);
       onError?.(err, delivery);
       return false;
     }
-    this.lastErrors.delete(errorKey(delivery));
     await redis.xack(stream, group, messageId);
     this.metrics.record('ok', labels, (performance.now() - startedAt) / 1000);
     return true;
   }
 
-  private rememberError(delivery: DeliveryInfo, err: unknown): void {
+  private lastErrorKey({ stream, messageId }: DeliveryInfo): string {
+    return `event-bus:last-error:${this.options.group}:${stream}:${messageId}`;
+  }
+
+  /** Ghi lỗi để giải thích dead-letter; ghi không được (Redis lỗi) thì chỉ báo, không làm hỏng việc thử lại. */
+  private async rememberError(delivery: DeliveryInfo, err: unknown): Promise<void> {
     const message = (err instanceof Error ? err.message : String(err)).slice(0, LAST_ERROR_MAX_LENGTH);
-    const key = errorKey(delivery);
-    this.lastErrors.delete(key); // đặt lại cuối Map: bản cũ nhất bị bỏ trước
-    this.lastErrors.set(key, message);
-    if (this.lastErrors.size > LAST_ERROR_MAX_ENTRIES) {
-      const oldest = this.lastErrors.keys().next().value;
-      if (oldest !== undefined) this.lastErrors.delete(oldest);
+    try {
+      await this.options.redis.set(this.lastErrorKey(delivery), message, 'EX', LAST_ERROR_TTL_SECONDS);
+    } catch (writeErr) {
+      this.options.onError?.(writeErr, delivery);
+    }
+  }
+
+  private async readLastError(delivery: DeliveryInfo): Promise<string | null> {
+    try {
+      return await this.options.redis.get(this.lastErrorKey(delivery));
+    } catch (readErr) {
+      this.options.onError?.(readErr, delivery);
+      return null;
     }
   }
 
@@ -259,9 +271,7 @@ export class RedisStreamsConsumer {
       reason instanceof Error ? reason.message : String(reason),
     );
     await redis.xack(delivery.stream, group, delivery.messageId);
-    this.lastErrors.delete(errorKey(delivery));
+    await redis.del(this.lastErrorKey(delivery));
     this.metrics.record('dead_letter', { group, stream: delivery.stream });
   }
 }
-
-const errorKey = ({ stream, messageId }: DeliveryInfo) => `${stream}:${messageId}`;

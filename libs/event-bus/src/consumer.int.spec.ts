@@ -37,11 +37,11 @@ describe('RedisStreamsConsumer trên Redis thật', () => {
     await redis.flushall();
   });
 
-  function createConsumer(handler: EventHandler, streams: StreamName[] = [STREAMS.access]) {
+  function createConsumer(handler: EventHandler, streams: StreamName[] = [STREAMS.access], consumer = 'replica-1') {
     return new RedisStreamsConsumer({
       redis: redis.duplicate(),
       group: 'notification',
-      consumer: 'replica-1',
+      consumer,
       streams,
       handler,
       blockMs: 50,
@@ -134,23 +134,68 @@ describe('RedisStreamsConsumer trên Redis thật', () => {
     expect(fields[fields.indexOf('reason') + 1]).toBe(`Giao quá 3 lần. Lỗi lần cuối: ${'x'.repeat(300)}`);
   });
 
-  it('consumer mới (mất bộ nhớ lỗi) vẫn chuyển dead-letter với lý do Giao quá N lần như cũ', async () => {
-    await createConsumer(async () => undefined).ensureGroups();
+  it('replica khác chốt dead-letter vẫn ghi được lỗi cuối do replica trước gặp', async () => {
     const failing = createConsumer(async () => {
-      throw new Error('luôn lỗi');
+      throw new Error('lỗi ở replica-1');
     });
+    await failing.ensureGroups();
     await bus.publish(STREAMS.access, createEvent());
     for (let i = 0; i < 3; i += 1) {
       await failing.pollOnce();
       await new Promise((resolve) => setTimeout(resolve, 80));
     }
-    // Replica khởi động lại giữa chừng: giao lần thứ 4 > maxDeliveries (3) mà không biết lỗi trước.
-    const restarted = createConsumer(async () => undefined);
-    await restarted.pollOnce();
+    expect(await redis.keys('event-bus:last-error:*')).toHaveLength(1);
+
+    // Replica khác (hoặc replica khởi động lại) nhận lần giao thứ 4 > maxDeliveries (3) và chốt dead-letter.
+    await createConsumer(async () => undefined, [STREAMS.access], 'replica-2').pollOnce();
 
     const fields = (await redis.xrange(STREAMS.deadLetter, '-', '+'))[0]![1];
-    expect(fields[fields.indexOf('reason') + 1]).toBe('Giao quá 3 lần');
+    expect(fields[fields.indexOf('reason') + 1]).toBe('Giao quá 3 lần. Lỗi lần cuối: lỗi ở replica-1');
     expect(await pendingCount(STREAMS.access)).toBe(0);
+    expect(await redis.keys('event-bus:last-error:*')).toHaveLength(0);
+  });
+
+  it('lỗi lưu trong Redis có hạn sống, và hai group không lấy nhầm lỗi của nhau', async () => {
+    const consumer = createConsumer(async () => {
+      throw new Error('lỗi của notification');
+    });
+    await consumer.ensureGroups();
+    await bus.publish(STREAMS.access, createEvent());
+    await consumer.pollOnce();
+
+    const [key] = await redis.keys('event-bus:last-error:*');
+    expect(key).toContain(':notification:');
+    expect(await redis.ttl(key!)).toBeGreaterThan(0);
+  });
+
+  it('không ghi được lỗi vào Redis thì vẫn thử lại và chuyển dead-letter như cũ', async () => {
+    const onError = vi.fn();
+    const consumer = new RedisStreamsConsumer({
+      redis: redis.duplicate(),
+      group: 'notification',
+      consumer: 'replica-1',
+      streams: [STREAMS.access],
+      handler: async () => {
+        throw new Error('luôn lỗi');
+      },
+      blockMs: 50,
+      claimIdleMs: 50,
+      maxDeliveries: 3,
+      onError,
+    });
+    await consumer.ensureGroups();
+    // Chặn lệnh SET của consumer để mô phỏng Redis lỗi khi ghi: chỉ lệnh ghi lỗi dùng SET trong đường này.
+    const internal = (consumer as unknown as { options: { redis: Redis } }).options.redis;
+    vi.spyOn(internal, 'set').mockRejectedValue(new Error('Redis không ghi được'));
+    await bus.publish(STREAMS.access, createEvent());
+
+    for (let i = 0; i < 5; i += 1) {
+      await consumer.pollOnce();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+    const fields = (await redis.xrange(STREAMS.deadLetter, '-', '+'))[0]![1];
+    expect(fields[fields.indexOf('reason') + 1]).toBe('Giao quá 3 lần');
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Redis không ghi được' }), expect.anything());
   });
 
   it('sự kiện không đọc được thì vào dead-letter ngay, không gọi handler', async () => {
