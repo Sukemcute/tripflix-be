@@ -151,7 +151,7 @@ describe('Xuất báo cáo chạy nền trên PostgreSQL thật (TF123)', () => 
     const row = (await store.findForUser(created.id, user(1)))!;
     expect(row.status).toBe('succeeded');
     const csv = gunzipSync(Buffer.from(storage.getStoredObjectForTest(row.fileKey!)!.body)).toString('utf8');
-    return csv.trimEnd().split('\r\n');
+    return csv.replace(/^﻿/, '').trimEnd().split('\r\n');
   }
   const range = { from: '2026-11-01', to: '2026-11-29' } as const;
 

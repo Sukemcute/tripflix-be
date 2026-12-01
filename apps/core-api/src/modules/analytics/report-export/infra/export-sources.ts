@@ -68,7 +68,6 @@ const text = (value: unknown): CsvValue => {
   if (value instanceof Date) return value.toISOString();
   return JSON.stringify(value);
 };
-const at = (value: unknown): CsvValue => (value instanceof Date ? value : text(value));
 const num = (value: unknown): CsvValue => (value == null ? null : Number(value));
 
 /**
@@ -98,6 +97,13 @@ function syntheticSource(db: Db): ExportSource {
     },
   };
 }
+
+/**
+ * Giờ Việt Nam dạng chữ ngay trong SQL: db.execute trả timestamptz về dạng chuỗi ("2026-11-10 03:00:00+00", giờ UTC),
+ * không phải Date, nên định dạng ở JS không có tác dụng. Đặt tên khác occurred_at để ORDER BY vẫn sắp theo cột gốc.
+ */
+const vnTime = (expression: string): SQL =>
+  sql`to_char(${sql.raw(expression)} at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')`;
 
 const VN_DAY = sql`(occurred_at at time zone 'Asia/Ho_Chi_Minh')::date`;
 
@@ -158,7 +164,7 @@ function userActivitySummarySource(db: Db, contacts: UserContactLookup): ExportS
       const rows = rowsOf(
         await db.execute(sql`
           select user_id::text as user_id, ${sql.join(counts, sql`, `)},
-            count(*) as total, min(occurred_at) as first_at, max(occurred_at) as last_at
+            count(*) as total, ${vnTime('min(occurred_at)')} as first_at, ${vnTime('max(occurred_at)')} as last_at
           from analytics.user_activity_events
           where occurred_at >= ${ts(start)} and occurred_at < ${ts(end)}
             and created_at <= ${ts(snapshotAt)}
@@ -178,8 +184,8 @@ function userActivitySummarySource(db: Db, contacts: UserContactLookup): ExportS
             contact?.email ?? null,
             ...USER_ACTIVITY_KINDS.map((kind) => num(r[kind])),
             num(r.total),
-            at(r.first_at),
-            at(r.last_at),
+            text(r.first_at),
+            text(r.last_at),
           ];
         }),
         cursor: rows.length < limit || !last ? null : String(last.user_id),
@@ -255,23 +261,23 @@ export function createExportSources(db: Db, contacts: UserContactLookup): Export
       table: sql`analytics.booking_funnel_events`,
       // Không xuất actor_key, user_id: phễu chỉ cần số theo bước, không cần biết ai.
       columns: ['Thời điểm', 'Bước', 'Mã bài', 'Khách sạn', 'Mã đơn', 'Số tiền (VND)', 'Màn hình'],
-      select: sql`occurred_at, stage, post_id, hotel_id, order_id, amount, surface`,
-      toRow: (r) => [at(r.occurred_at), text(r.stage), text(r.post_id), text(r.hotel_id), text(r.order_id), num(r.amount), text(r.surface)],
+      select: sql`${vnTime('occurred_at')} as occurred_vn, stage, post_id, hotel_id, order_id, amount, surface`,
+      toRow: (r) => [text(r.occurred_vn), text(r.stage), text(r.post_id), text(r.hotel_id), text(r.order_id), num(r.amount), text(r.surface)],
     }),
     user_activity: keysetSource(db, contacts, {
       table: sql`analytics.user_activity_events`,
       // Không xuất detail: có câu hỏi chat của người dùng.
       columns: ['Thời điểm', 'Mã người dùng', 'Tên hiển thị', 'Email', 'Hành vi', 'Đối tượng'],
-      select: sql`occurred_at, user_id, kind, target_id`,
+      select: sql`${vnTime('occurred_at')} as occurred_vn, user_id, kind, target_id`,
       withContacts: true,
-      toRow: (r, c) => [at(r.occurred_at), text(r.user_id), c?.displayName ?? null, c?.email ?? null, text(r.kind), text(r.target_id)],
+      toRow: (r, c) => [text(r.occurred_vn), text(r.user_id), c?.displayName ?? null, c?.email ?? null, text(r.kind), text(r.target_id)],
     }),
     ai_usage: keysetSource(db, contacts, {
       table: sql`analytics.ai_usage_events`,
       columns: ['Thời điểm', 'Tính năng', 'Bước', 'Model', 'Token vào', 'Token ra', 'Chi phí (USD)', 'Ước tính', 'Độ trễ (ms)'],
-      select: sql`occurred_at, feature, step, model, input_tokens, output_tokens, cost_usd, is_estimated, latency_ms`,
+      select: sql`${vnTime('occurred_at')} as occurred_vn, feature, step, model, input_tokens, output_tokens, cost_usd, is_estimated, latency_ms`,
       toRow: (r) => [
-        at(r.occurred_at),
+        text(r.occurred_vn),
         text(r.feature),
         text(r.step),
         text(r.model),
