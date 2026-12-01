@@ -44,6 +44,8 @@ x-core-env: &core-env
   VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
   VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-}
   VNPAY_API_URL: ${VNPAY_API_URL:-}
+  # Chỉ đặt true khi chủ động demo bằng VNPay sandbox; core-api ghi cảnh báo mỗi lần khởi động.
+  VNPAY_ALLOW_SANDBOX: ${VNPAY_ALLOW_SANDBOX:-false}
   # Không để trống: core-api kiểm biến này là URL, chuỗi rỗng làm app không khởi động được.
   VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-https://tripflix.io.vn/payments/vnpay/return}
   # Kiểm duyệt bằng AI (TF32, deploy/SERVER.md mục Kiểm duyệt). Thiếu AI_SERVICE_URL hoặc secret thì core chỉ lọc bằng regex.

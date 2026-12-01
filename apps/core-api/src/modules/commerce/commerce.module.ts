@@ -2,7 +2,6 @@ import { Logger, Module } from '@nestjs/common';
 import { buildDrizzleToken, buildTransactionHostToken, createDb, type Db, type ModuleTransactionHost } from '@tripflix/db';
 import { DrizzleIdempotencyStore, IdempotencyModule } from '@tripflix/idempotency';
 import { OutboxWriter } from '@tripflix/outbox';
-import { z } from 'zod';
 import type { CoreEnv } from '../../platform/env.js';
 import { CORE_ENV, DB_POOLS, type DbPools } from '../../platform/tokens.js';
 import { CheckoutController } from './booking/api/checkout.controller.js';
@@ -47,7 +46,8 @@ import { VnpayCallbackController, VnpayCheckoutController } from './payment/api/
 import { VNPAY_CONFIG, VnpayUseCases, type VnpayConfig } from './payment/application/vnpay.use-cases.js';
 import { REFUND_GATEWAYS, type RefundGateways } from './payment/application/refund-gateways.port.js';
 import { VNPAY_GATEWAY } from './payment/domain/vnpay-signature.js';
-import { VNPAY_DEFAULT_API_URL, VnpayRefundClient } from './payment/infra/vnpay-refund-gateway.js';
+import { loadVnpayConfig } from './payment/infra/vnpay-config.js';
+import { VnpayRefundClient } from './payment/infra/vnpay-refund-gateway.js';
 import { COMMERCE_ADMISSION_CONFIG, loadAdmissionConfig, type AdmissionConfig } from './platform/admission-config.js';
 import { AdmissionGate } from './platform/admission-gate.js';
 import { AdmissionInterceptor } from './platform/admission.interceptor.js';
@@ -78,37 +78,6 @@ function buildReadCalendar(store: CommerceStore, today: Today, env: CoreEnv, inv
   // Admin sửa lịch: nạp phần đổi ngay, không chờ tới lượt 10 giây.
   invalidator.registerSource('calendar.snapshot', () => snapshot.refreshNow());
   return snapshot;
-}
-
-const VNPAY_SANDBOX_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
-const OptionalVnpayUrl = z.preprocess((value) => value === '' ? undefined : value, z.url().optional());
-
-const VnpayEnvSchema = z.object({
-  NODE_ENV: z.string().optional(),
-  VNPAY_TMN_CODE: z.string().optional(),
-  VNPAY_HASH_SECRET: z.string().optional(),
-  VNPAY_PAYMENT_URL: OptionalVnpayUrl,
-  VNPAY_RETURN_URL: z.url().default('http://localhost:3000/api/payments/vnpay/return'),
-  VNPAY_API_URL: OptionalVnpayUrl,
-});
-
-function isLiveVnpayUrl(value: string | undefined): boolean {
-  if (!value) return false;
-  const url = new URL(value);
-  return url.protocol === 'https:' && url.hostname.replace(/\.$/, '') !== 'sandbox.vnpayment.vn';
-}
-
-function loadVnpayConfig(source: Record<string, unknown>): VnpayConfig | null {
-  const env = VnpayEnvSchema.parse(source);
-  if (!env.VNPAY_TMN_CODE || !env.VNPAY_HASH_SECRET) return null;
-  if (env.NODE_ENV === 'production' && (!isLiveVnpayUrl(env.VNPAY_PAYMENT_URL) || !isLiveVnpayUrl(env.VNPAY_API_URL))) return null;
-  return {
-    tmnCode: env.VNPAY_TMN_CODE,
-    hashSecret: env.VNPAY_HASH_SECRET,
-    paymentUrl: env.VNPAY_PAYMENT_URL ?? VNPAY_SANDBOX_PAYMENT_URL,
-    returnUrl: env.VNPAY_RETURN_URL,
-    apiUrl: env.VNPAY_API_URL ?? VNPAY_DEFAULT_API_URL,
-  };
 }
 
 /** Ảnh lưu khoá đầy đủ trên S3 (có tiền tố môi trường); web và app nhận URL CloudFront. */
@@ -163,7 +132,7 @@ function buildMediaUrl(cdnBaseUrl: string | undefined): MediaUrl {
       useFactory: (pools: DbPools): PaymentGateway | null =>
         mockPaymentEnabled ? new MockGateway(createDb(pools.commerce)) : null,
     },
-    { provide: VNPAY_CONFIG, useFactory: () => loadVnpayConfig(process.env) },
+    { provide: VNPAY_CONFIG, useFactory: () => loadVnpayConfig(process.env, new Logger('CommerceVnpayConfig')) },
     {
       provide: REFUND_GATEWAYS,
       inject: [VNPAY_CONFIG],

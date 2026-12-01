@@ -468,6 +468,8 @@ Kiểm tra: `curl -s -X POST https://<API_HOST>/api/auth/google -H 'content-type
 
 Đặt `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL` và `VNPAY_API_URL` theo cấu hình merchant production do VNPay cấp. Giữ mã merchant và khoá ký trong `.env.server`. Core API production chỉ bật VNPay khi đủ cấu hình, với URL HTTPS ngoài sandbox. `VNPAY_RETURN_URL` mặc định là trang kết quả trên web. Đặt IPN của merchant về `https://<API_HOST>/api/payments/vnpay/ipn`.
 
+Demo bằng VNPay sandbox trên server production: đặt thêm `VNPAY_ALLOW_SANDBOX=true` cùng `VNPAY_PAYMENT_URL` và `VNPAY_API_URL` trỏ về sandbox `sandbox.vnpayment.vn`, rồi tạo lại container core-api. Core-api cũng coi `vnpaytest.vn` là sandbox, chặn thêm cho chắc. `VNPAY_ALLOW_SANDBOX` chỉ nhận `true` hoặc `false`; giá trị khác thì core-api không khởi động được. Thiếu cờ này thì core-api tắt VNPay và ghi lý do trong log. Có cờ thì log có cảnh báo "VNPay đang chạy SANDBOX trên production" mỗi lần khởi động. Hai URL phải cùng là sandbox. Tắt demo bằng cách xoá cờ hoặc đặt `false`.
+
 Cổng giả lập mặc định tắt. Máy local hoặc server demo dùng `compose.yaml` có thể bật bằng `ENABLE_MOCK_PAYMENT=true` khi `NODE_ENV` khác `production`. Core API production luôn tắt cổng giả lập và Traefik trong `compose.server.yaml` chặn tiền tố `/api/mock-gateway`.
 
 Cập nhật `compose.server.yaml`, `traefik/server.yml` và cấu hình merchant trên server trước khi cập nhật image core-api. Khởi động lại Traefik để nạp cấu hình router mới.
