@@ -8,6 +8,10 @@ import { runInEventTrace } from './trace-context.js';
 /** Số bản ghi tối đa (xấp xỉ) của stream:dead-letter; cùng giá trị với worker của tripflix-ai. */
 export const DEAD_LETTER_MAXLEN = 10_000;
 
+/** Lỗi lần cuối của mỗi sự kiện chỉ để ghi vào lý do dead-letter; giữ chừng này sự kiện và cắt ngắn để không phình RAM. */
+const LAST_ERROR_MAX_ENTRIES = 1_000;
+const LAST_ERROR_MAX_LENGTH = 300;
+
 export type ConsumerGroup = (typeof CONSUMER_GROUPS)[number];
 
 export interface DeliveryInfo {
@@ -57,6 +61,8 @@ export class RedisStreamsConsumer {
   private isRunning = false;
   private loop: Promise<void> = Promise.resolve();
   private readonly metrics: ConsumerMetrics;
+  /** Lỗi gần nhất của handler theo sự kiện, trong bộ nhớ replica này: replica khác (hoặc sau khởi động lại) không có. */
+  private readonly lastErrors = new Map<string, string>();
 
   constructor(private readonly options: RedisStreamsConsumerOptions) {
     this.metrics = options.metrics ?? createConsumerMetrics();
@@ -193,7 +199,9 @@ export class RedisStreamsConsumer {
       return true;
     }
     if (deliveryCount > maxDeliveries) {
-      await this.moveToDeadLetter(delivery, raw, new Error(`Giao quá ${maxDeliveries} lần`));
+      const lastError = this.lastErrors.get(errorKey(delivery));
+      const reason = `Giao quá ${maxDeliveries} lần` + (lastError ? `. Lỗi lần cuối: ${lastError}` : '');
+      await this.moveToDeadLetter(delivery, raw, new Error(reason));
       return true;
     }
     const labels = { group, stream };
@@ -209,12 +217,25 @@ export class RedisStreamsConsumer {
       }, () => this.options.handler(event, delivery));
     } catch (err) {
       this.metrics.record('retry', labels, (performance.now() - startedAt) / 1000);
+      this.rememberError(delivery, err);
       onError?.(err, delivery);
       return false;
     }
+    this.lastErrors.delete(errorKey(delivery));
     await redis.xack(stream, group, messageId);
     this.metrics.record('ok', labels, (performance.now() - startedAt) / 1000);
     return true;
+  }
+
+  private rememberError(delivery: DeliveryInfo, err: unknown): void {
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, LAST_ERROR_MAX_LENGTH);
+    const key = errorKey(delivery);
+    this.lastErrors.delete(key); // đặt lại cuối Map: bản cũ nhất bị bỏ trước
+    this.lastErrors.set(key, message);
+    if (this.lastErrors.size > LAST_ERROR_MAX_ENTRIES) {
+      const oldest = this.lastErrors.keys().next().value;
+      if (oldest !== undefined) this.lastErrors.delete(oldest);
+    }
   }
 
   private async moveToDeadLetter(delivery: DeliveryInfo, raw: string | undefined, reason: unknown): Promise<void> {
@@ -238,6 +259,9 @@ export class RedisStreamsConsumer {
       reason instanceof Error ? reason.message : String(reason),
     );
     await redis.xack(delivery.stream, group, delivery.messageId);
+    this.lastErrors.delete(errorKey(delivery));
     this.metrics.record('dead_letter', { group, stream: delivery.stream });
   }
 }
+
+const errorKey = ({ stream, messageId }: DeliveryInfo) => `${stream}:${messageId}`;

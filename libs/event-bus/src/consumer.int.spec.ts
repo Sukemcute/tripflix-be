@@ -114,7 +114,43 @@ describe('RedisStreamsConsumer trên Redis thật', () => {
     expect(dead).toHaveLength(1);
     const fields = dead[0]![1];
     expect(JSON.parse(fields[fields.indexOf('event') + 1]!).eventId).toBe(event.eventId);
-    expect(fields[fields.indexOf('reason') + 1]).toMatch(/Giao quá 3 lần/);
+    expect(fields[fields.indexOf('reason') + 1]).toBe('Giao quá 3 lần. Lỗi lần cuối: luôn lỗi');
+  });
+
+  it('lý do dead-letter cắt lỗi dài và lấy lỗi của lần giao cuối', async () => {
+    let attempts = 0;
+    const consumer = createConsumer(async () => {
+      attempts += 1;
+      throw new Error(attempts === 3 ? 'x'.repeat(500) : 'lỗi lần đầu');
+    });
+    await consumer.ensureGroups();
+    await bus.publish(STREAMS.access, createEvent());
+
+    for (let i = 0; i < 5; i += 1) {
+      await consumer.pollOnce();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+    const fields = (await redis.xrange(STREAMS.deadLetter, '-', '+'))[0]![1];
+    expect(fields[fields.indexOf('reason') + 1]).toBe(`Giao quá 3 lần. Lỗi lần cuối: ${'x'.repeat(300)}`);
+  });
+
+  it('consumer mới (mất bộ nhớ lỗi) vẫn chuyển dead-letter với lý do Giao quá N lần như cũ', async () => {
+    await createConsumer(async () => undefined).ensureGroups();
+    const failing = createConsumer(async () => {
+      throw new Error('luôn lỗi');
+    });
+    await bus.publish(STREAMS.access, createEvent());
+    for (let i = 0; i < 3; i += 1) {
+      await failing.pollOnce();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+    // Replica khởi động lại giữa chừng: giao lần thứ 4 > maxDeliveries (3) mà không biết lỗi trước.
+    const restarted = createConsumer(async () => undefined);
+    await restarted.pollOnce();
+
+    const fields = (await redis.xrange(STREAMS.deadLetter, '-', '+'))[0]![1];
+    expect(fields[fields.indexOf('reason') + 1]).toBe('Giao quá 3 lần');
+    expect(await pendingCount(STREAMS.access)).toBe(0);
   });
 
   it('sự kiện không đọc được thì vào dead-letter ngay, không gọi handler', async () => {
