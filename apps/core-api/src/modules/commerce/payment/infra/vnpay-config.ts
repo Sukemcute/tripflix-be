@@ -4,7 +4,7 @@ import { VNPAY_DEFAULT_API_URL } from './vnpay-refund-gateway.js';
 
 export const VNPAY_SANDBOX_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
 
-// VNPay có hai tên miền sandbox: merchant đăng ký trước 30/11/2026 dùng sandbox.vnpayment.vn, merchant mới dùng sandbox.vnpaytest.vn.
+// Sandbox của VNPay là sandbox.vnpayment.vn; chặn thêm vnpaytest.vn cho chắc.
 const SANDBOX_HOSTS = ['sandbox.vnpayment.vn', 'vnpaytest.vn'];
 
 const OptionalVnpayUrlSchema = z.preprocess((value) => (value === '' ? undefined : value), z.url().optional());
